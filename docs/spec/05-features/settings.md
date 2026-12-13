@@ -1,0 +1,102 @@
+# Settings
+
+## Purpose
+This document lists every user-visible preference in v1, with its storage key, type and default. Values are stored JSON-encoded in the `setting` table (DAT). Feature documents own the meaning of each setting. This page is the registry.
+
+- **SET-01** Every setting MUST have a typed definition in `data/settings/registry.ts` (key, type, default, allowed range or options). Reading a key that is not set returns the default. Writing a value that fails validation is rejected.
+- **SET-02** Setting changes MUST be observable. Screens subscribed to a key re-render within one frame of the change.
+- **SET-03** *Reset to defaults* (per section) deletes that section's keys from `setting` after confirmation.
+
+## Screen structure (More → Settings)
+
+### General
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `app.theme` | `system` \| `light` \| `dark` | `system` | |
+| `app.pureBlackDark` | bool | false | AMOLED black backgrounds in dark mode |
+| `app.language` | BCP-47 \| `system` | `system` | Per-app language (Android 13+ uses the system per-app locale API) |
+| `app.dateFormat` | `system` \| `relative` \| pattern | `system` | |
+| `app.secureScreen` | `never` \| `incognito` \| `always` | `never` | Sets FLAG_SECURE (blocks screenshots and recents preview) |
+| `app.startTab` | `library` \| `browse` \| `history` | `library` | |
+| `app.checkUpdates` | bool | false | Checks the project's GitHub releases for a new app version (NFR-20) |
+
+### Library
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `library.displayMode` | `compact`\|`comfortable`\|`cover`\|`list` | `compact` | LIB-01 |
+| `library.columnsPortrait` / `library.columnsLandscape` | 0 (auto) \| 2–10 | 0 | |
+| `library.sort` | `{by, desc}` | `{by:"title",desc:false}` | LIB-02 |
+| `library.filter` | object | all ignore | LIB-03 |
+| `library.badges` | `{unread, downloaded, local, lang}` | `{true,true,true,false}` | LIB-07 |
+| `library.continueButton` | bool | true | |
+| `library.showCount` | bool | true | |
+| `library.refresh.skipCompleted` | bool | true | LIB-08 |
+
+### Browse & sources
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `browse.languages` | string[] | device lang + `multi` | BRW |
+| `browse.showNsfw` | bool | false | PLG-08 |
+| `browse.hideLocal` | bool | false | |
+| `browse.repoRefreshHours` | int | 24 | PLG §1.1 |
+
+### Series details
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `details.chapterSort` | `{by:"source"\|"number"\|"date", desc}` | `{by:"source",desc:false}` | DET-01 |
+| `details.chapterFilter` | object | all ignore | DET-01 |
+| `details.chapterDisplay` | `name` \| `number` | `name` | |
+| `details.autoRefreshHours` | int 0–168 | 12 | DET-03 |
+| `details.swipeRight` / `details.swipeLeft` | `read`\|`bookmark`\|`download`\|`none` | `read` / `bookmark` | |
+
+### Reader
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `reader.defaultMode` | mode id | `paged_rtl` | RDR-01 |
+| `reader.fullscreen` | bool | true | |
+| `reader.cutoutMode` | `fill` \| `avoid` | `avoid` | |
+| `reader.showPageNumber` | bool | true | |
+| `reader.tapLayout` | preset id | `default` | |
+| `reader.tapInvert` | `none`\|`horizontal`\|`vertical`\|`both` | `none` | |
+| `reader.showTapZonesOnOpen` | bool | true | |
+| `reader.volumeKeys` / `reader.volumeKeysInvert` | bool | false / false | |
+| `reader.scaleType` | see reader | `fit_screen` | |
+| `reader.zoomStart` | `auto`\|`left`\|`right`\|`center` | `auto` | |
+| `reader.cropBorders` | bool | false | |
+| `reader.webtoonSidePadding` | int 0–25 | 0 | |
+| `reader.background` | `black`\|`gray`\|`white`\|`auto` | `black` | |
+| `reader.keepScreenOn` | bool | true | |
+| `reader.orientation` | `system`\|`portrait`\|`landscape`\|`locked` | `system` | |
+| `reader.dualPageSplit` | `off` \| `auto` | `off` | |
+| `reader.brightness` | `{enabled, value: -75..100}` | `{false,0}` | |
+| `reader.colorFilter` | `{enabled, rgba, blend}` | disabled | |
+| `reader.grayscale` / `reader.invert` | bool | false | |
+| `reader.preloadCount` | int 2–10 | 4 | RDR-08 |
+| `reader.cacheSizeMb` | 64 / 128 / 256 / 512 / 1024 | 256 | |
+| `reader.skipRead` / `reader.skipFiltered` | bool | false / true | RDR-17 |
+| `reader.incognito` | bool | false | RDR-13 |
+
+### Downloads
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `downloads.location` | `appSpecific` \| SAF URI | `appSpecific` | |
+| `downloads.saveAsCbz` | bool | false | DL-04 |
+| `downloads.writeComicInfo` | bool | true | DL-04 |
+| `downloads.wifiOnly` | bool | false | |
+| `downloads.concurrentSources` | int 1–5 | 2 | DL-03 |
+| `downloads.pagesPerChapter` | int 1–6 | 3 | DL-03 |
+| `downloads.deleteAfterRead` | `off`\|`last`\|`secondLast` | `off` | DL-09 |
+| `downloads.keepBookmarked` | bool | true | DL-09 |
+| `downloads.autoDownloadNew` | bool | false | LIB-10 |
+| `downloads.downloadAhead` | 0 \| 2 \| 3 \| 5 \| 10 | 0 | |
+
+### Local source
+| Key | Type | Default |
+|---|---|---|
+| `local.folders` | SAF URI[] | [] |
+
+### Advanced
+Actions (not stored values): *Clear image cache* (shows the size), *Clear all cookies*, *Clear WebView data*, *Clean up orphaned series* (DAT-04, run now), *Reindex downloads* (DAT-05, run now), *Export database* (copy of `rnyomi.db`), *Show app logs*. Plus the stored setting `advanced.userAgent` (string, empty = default, PLG-18).
+
+### About
+Version, licence, open-source licences (`THIRD_PARTY_NOTICES`), the spec version this build implements, and the link to the project repository.
