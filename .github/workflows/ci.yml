@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # node:sqlite is used by data-layer unit tests
+          cache: npm
+      - run: npm ci
+      - name: Lint (includes ARC-01 layer rules)
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and component tests
+        run: npm test -- --ci
+      - name: Clean-room denylist (NFR-24)
+        run: npm run check:denylist
+      - name: Requirement traceability
+        run: npm run check:trace
+      - name: Android native project generates
+        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          EXPO_OFFLINE: '1'

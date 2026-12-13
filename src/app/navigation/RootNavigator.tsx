@@ -1,0 +1,117 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+  type LinkingOptions,
+  type Theme as NavTheme,
+} from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useMemo, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { AddRepoScreen } from '../../features/browse/screens/AddRepoScreen';
+import { BrowseScreen } from '../../features/browse/screens/BrowseScreen';
+import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
+import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
+import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
+import { AboutScreen } from '../../features/more/screens/AboutScreen';
+import { MoreScreen } from '../../features/more/screens/MoreScreen';
+import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
+import { SettingsHomeScreen } from '../../features/settings/screens/SettingsHomeScreen';
+import { SettingsSectionScreen } from '../../features/settings/screens/SettingsSectionScreen';
+import type { RootStackParamList, TabParamList } from '../../features/shared/navigation';
+import { useSetting } from '../../features/shared/services';
+import { useTheme } from '../../ui/theme/ThemeContext';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+const Tab = createBottomTabNavigator<TabParamList>();
+
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+const tabIcons: Record<keyof TabParamList, IconName> = {
+  Library: 'bookshelf',
+  Browse: 'compass-outline',
+  History: 'history',
+  More: 'dots-horizontal',
+};
+
+export const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['rnyomi://'],
+  config: {
+    screens: {
+      Tabs: {
+        screens: { Library: 'library', Browse: 'browse', History: 'history', More: 'more' },
+      },
+      SeriesDetails: 'series',
+      AddRepo: 'add-repo',
+      Reader: 'reader',
+    },
+  },
+};
+
+function Tabs() {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const [startTab] = useSetting('app.startTab');
+  const initialRouteName = ({ library: 'Library', browse: 'Browse', history: 'History' } as const)[startTab];
+  return (
+    <Tab.Navigator
+      initialRouteName={initialRouteName}
+      screenOptions={({ route }) => ({
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarIcon: ({ color, size }) => (
+          <MaterialCommunityIcons name={tabIcons[route.name]} color={color} size={size} />
+        ),
+      })}
+    >
+      <Tab.Screen name="Library" component={LibraryScreen} options={{ title: t('tab.library') }} />
+      <Tab.Screen name="Browse" component={BrowseScreen} options={{ title: t('tab.browse') }} />
+      <Tab.Screen name="History" component={HistoryScreen} options={{ title: t('tab.history') }} />
+      <Tab.Screen name="More" component={MoreScreen} options={{ title: t('tab.more') }} />
+    </Tab.Navigator>
+  );
+}
+
+export function RootNavigator() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const navTheme = useMemo<NavTheme>(() => {
+    const base = theme.dark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: theme.colors.primary,
+        background: theme.colors.background,
+        card: theme.colors.surface,
+        text: theme.colors.text,
+        border: theme.colors.border,
+      },
+    };
+  }, [theme]);
+
+  return (
+    <NavigationContainer theme={navTheme} linking={linking}>
+      <Stack.Navigator>
+        <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+        <Stack.Screen name="SeriesDetails" component={SeriesDetailsScreen} options={{ title: t('details.title') }} />
+        <Stack.Screen
+          name="Reader"
+          component={ReaderScreen}
+          options={{ title: t('reader.title'), animation: 'fade' }}
+        />
+        <Stack.Screen
+          name="AddRepo"
+          component={AddRepoScreen}
+          options={{ title: t('addRepo.title'), presentation: 'modal' }}
+        />
+        <Stack.Screen name="Settings" component={SettingsHomeScreen} options={{ title: t('settings.title') }} />
+        <Stack.Screen name="SettingsSection" component={SettingsSectionScreen} />
+        <Stack.Screen name="About" component={AboutScreen} options={{ title: t('more.about') }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}

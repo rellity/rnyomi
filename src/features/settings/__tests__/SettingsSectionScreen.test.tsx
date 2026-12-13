@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, Text } from 'react-native';
+
+import { settingKeys, settingSections } from '../../../domain/settings/registry';
+import { InMemorySettings } from '../../../domain/settings/testing/InMemorySettings';
+import { initI18n } from '../../../i18n';
+import en from '../../../i18n/en.json';
+import { ServicesProvider, useSetting } from '../../shared/services';
+import { SettingsSectionScreen } from '../screens/SettingsSectionScreen';
+
+initI18n('en');
+
+async function setup(section: 'reader' | 'general' = 'reader') {
+  const store = new InMemorySettings();
+  const navigation = { setOptions: jest.fn(), navigate: jest.fn() };
+  const props = {
+    route: { key: 'k', name: 'SettingsSection', params: { section } },
+    navigation,
+  } as unknown as Parameters<typeof SettingsSectionScreen>[0];
+  await render(
+    <ServicesProvider services={{ settings: store }}>
+      <SettingsSectionScreen {...props} />
+    </ServicesProvider>,
+  );
+  return { store, navigation };
+}
+
+function Probe() {
+  const [mode] = useSetting('reader.defaultMode');
+  return <Text testID="probe">{mode}</Text>;
+}
+
+describe('@req SET-02 live settings', () => {
+  it('useSetting re-renders in the same act() as the write', async () => {
+    const store = new InMemorySettings();
+    await render(
+      <ServicesProvider services={{ settings: store }}>
+        <Probe />
+      </ServicesProvider>,
+    );
+    expect(screen.getByTestId('probe')).toHaveTextContent('paged_rtl');
+    await act(async () => store.set('reader.defaultMode', 'webtoon'));
+    expect(screen.getByTestId('probe')).toHaveTextContent('webtoon');
+  });
+
+  it('switch, choice and stepper controls write through to the store', async () => {
+    const { store, navigation } = await setup('reader');
+    expect(navigation.setOptions).toHaveBeenCalledWith({ title: 'Reader' });
+
+    await fireEvent(screen.getByTestId('setting-reader.cropBorders'), 'valueChange', true);
+    expect(store.get('reader.cropBorders')).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('setting-reader.background'));
+    await fireEvent.press(screen.getByTestId('setting-reader.background-option-white'));
+    expect(store.get('reader.background')).toBe('white');
+
+    await fireEvent.press(screen.getByTestId('setting-reader.preloadCount-inc'));
+    expect(store.get('reader.preloadCount')).toBe(5);
+    expect(screen.getByTestId('setting-reader.preloadCount-value')).toHaveTextContent('5');
+  });
+
+  it('stepper stops at its bounds', async () => {
+    const { store } = await setup('reader');
+    await act(async () => store.set('reader.preloadCount', 2));
+    await fireEvent.press(screen.getByTestId('setting-reader.preloadCount-dec'));
+    expect(store.get('reader.preloadCount')).toBe(2);
+  });
+});
+
+describe('@req SET-03 reset section', () => {
+  it('resets only after confirmation', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const { store } = await setup('reader');
+    await act(async () => store.set('reader.background', 'gray'));
+
+    await fireEvent.press(screen.getByText('Reset section to defaults'));
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(store.get('reader.background')).toBe('gray');
+
+    const buttons = alert.mock.calls[0]![2]!;
+    await act(async () => buttons.find((b) => b.style === 'destructive')!.onPress!());
+    expect(store.get('reader.background')).toBe('black');
+    alert.mockRestore();
+  });
+});
+
+describe('settings strings', () => {
+  it('every setting key and section has an English title', () => {
+    const strings = en as Record<string, string>;
+    expect(settingKeys.filter((k) => !strings[`setting.${k}`])).toEqual([]);
+    expect(settingSections.filter((s) => !strings[`settings.section.${s}`])).toEqual([]);
+  });
+});

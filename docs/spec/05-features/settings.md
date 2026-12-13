@@ -3,7 +3,7 @@
 ## Purpose
 This document lists every user-visible preference in v1, with its storage key, type and default. Values are stored JSON-encoded in the `setting` table (DAT). Feature documents own the meaning of each setting. This page is the registry.
 
-- **SET-01** Every setting MUST have a typed definition in `data/settings/registry.ts` (key, type, default, allowed range or options). Reading a key that is not set returns the default. Writing a value that fails validation is rejected.
+- **SET-01** Every setting MUST have a typed definition in `src/domain/settings/registry.ts` (in `domain/` so that feature screens can use it under ARC-01) (key, type, default, allowed range or options). Reading a key that is not set returns the default. Writing a value that fails validation is rejected.
 - **SET-02** Setting changes MUST be observable. Screens subscribed to a key re-render within one frame of the change.
 - **SET-03** *Reset to defaults* (per section) deletes that section's keys from `setting` after confirmation.
 

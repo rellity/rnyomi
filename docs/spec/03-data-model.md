@@ -158,7 +158,7 @@ This rule runs whenever a chapter list is fetched from a source: on first open o
 - **DAT-07** **Read-state carry-over.** When a new chapter is inserted with the same `number` (> -1) as a soft-removed chapter that was read, the new chapter MUST inherit `read = 1`. This covers sources that rename their URLs.
 
 ## Migrations
-- **DAT-08** The schema is versioned with an integer in `schema_meta`. Migrations are forward-only SQL files `NNNN_description.sql`, applied in a single transaction at startup before any UI reads data. A failed migration MUST abort startup and show a recovery screen with "Export database" (copies the DB to Downloads) and "Report". It MUST NOT silently wipe data.
+- **DAT-08** The schema is versioned with an integer in `schema_meta`. Migrations are forward-only SQL, one module per migration (`src/data/db/migrations/NNNN_description.ts`, exporting the SQL text so Metro can bundle it without a loader), applied in a single transaction at startup before any UI reads data. A failed migration MUST abort startup and show a recovery screen with "Export database" (copies the DB to a folder the user picks, such as Downloads) and "Report" (copies the error details to the clipboard; nothing is sent off-device). It MUST NOT silently wipe data.
 
 ## File-system layout
 App-private storage (`files/`):

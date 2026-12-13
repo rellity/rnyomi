@@ -1,0 +1,11 @@
+# Clean-room denylist (docs/spec/01-clean-room.md, NFR-24).
+# One identifier per line. Matched as a whole word, case-insensitive, in every
+# tracked text file except 01-clean-room.md and this file.
+# Lines starting with # are comments.
+tachiyomi
+mihon
+eu.kanade
+HttpSource
+ParsedHttpSource
+SManga
+SChapter
