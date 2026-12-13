@@ -20,6 +20,7 @@ All persistent state lives in **one SQLite database** (`rnyomi.db`), plus files 
 | name | TEXT NOT NULL | From the index `name` field, falling back to the host |
 | lastFetchedAt | INTEGER | |
 | lastError | TEXT NULL | Last fetch error message |
+| indexJson | TEXT NULL, `json_valid` | Last successfully parsed index (URLs already resolved), so the plugin list works offline. Added in migration 0002 |
 
 ### `plugin`
 | Column | Type | Notes |

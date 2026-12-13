@@ -183,7 +183,92 @@ export function SwitchRow({
   );
 }
 
+/** Two or more mutually exclusive tabs at the top of a screen. */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: readonly { value: T; label: string; badge?: number }[];
+  onChange: (v: T) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View accessibilityRole="tablist" style={[styles.segmented, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segment, { borderBottomColor: selected ? colors.primary : 'transparent' }]}
+          >
+            <Text variant="heading" style={{ color: selected ? colors.primary : colors.textMuted }}>
+              {o.badge ? `${o.label} (${o.badge})` : o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Small rounded label, e.g. "NSFW" or a language code. */
+export function Tag({ label, tone = 'muted' }: { label: string; tone?: 'muted' | 'accent' | 'danger' }) {
+  const { colors } = useTheme();
+  const color = tone === 'accent' ? colors.accent : tone === 'danger' ? colors.danger : colors.textMuted;
+  return (
+    <View style={[styles.tag, { borderColor: color }]}>
+      <RNText style={[typography.caption, { color }]}>{label}</RNText>
+    </View>
+  );
+}
+
+/** Inline error with optional actions; used for per-section failures. */
+export function ErrorRow({ message, actions }: { message: string; actions?: { label: string; onPress: () => void }[] }) {
+  const { colors } = useTheme();
+  return (
+    <View accessibilityRole="alert" style={[styles.errorRow, { backgroundColor: colors.surfaceRaised }]}>
+      <Text style={{ flex: 1, color: colors.danger }}>{message}</Text>
+      {actions?.map((a) => (
+        <Pressable key={a.label} accessibilityRole="button" onPress={a.onPress} style={styles.textButton}>
+          <Text variant="heading" style={{ color: colors.primary }}>
+            {a.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Low-emphasis button for row trailing actions. */
+export function TextButton({ label, onPress, disabled, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.textButton, { opacity: disabled ? 0.5 : 1 }]}
+    >
+      <Text variant="heading" style={{ color: colors.primary }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  segmented: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  segment: { flex: 1, minHeight: minTouch, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2 },
+  tag: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: spacing.xs },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, marginHorizontal: spacing.lg, marginVertical: spacing.sm, borderRadius: radius.md },
+  textButton: { minHeight: minTouch, minWidth: minTouch, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center' },
   button: {
     minHeight: minTouch,
     paddingHorizontal: spacing.xl,

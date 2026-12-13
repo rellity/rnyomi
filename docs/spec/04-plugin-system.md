@@ -191,6 +191,8 @@ interface HttpResponse { url: string; status: number; headers: Record<string,str
 host.http.request(req: HttpRequest): Promise<HttpResponse>
 ```
 - **PLG-17** Only `http:` and `https:` are allowed. Requests to loopback, link-local or private IP ranges (RFC 1918, RFC 4193) MUST be refused in release builds.
+  - *v1 limitation:* the JavaScript HTTP layer cannot see DNS results. It refuses IP literals in those ranges (IPv4, IPv6 and IPv4-mapped IPv6), plus `localhost`, `*.localhost`, `*.local` and `*.internal`. A public hostname that **resolves** to a private address is not caught. Closing that gap needs the native HTTP layer (planned with the JSI runtime).
+  - *v1 limitation:* `followRedirects: false` is passed to the platform `fetch` as `redirect: "manual"`. React Native's Android networking may still follow redirects, so plugins MUST NOT depend on seeing 3xx responses.
 - **PLG-18** One cookie jar is shared by all plugins and the in-app WebView, scoped per domain by standard cookie rules. Default `User-Agent` is the system WebView UA unless the plugin sets one. Source `getHeaders()` are merged under per-request headers.
 - **PLG-19** Rate limit per source: by default **at most 4 concurrent and 10 per second**. A plugin may request stricter limits in `meta.sources[].rateLimit = { perSecond, concurrent }`. Requests over the limit are queued, not failed.
 - **PLG-20** Non-2xx responses are **returned**, not thrown. The plugin decides what to do. Network failures throw `PluginError("NETWORK")`. Response bodies over 20 MB throw `TOO_LARGE`.
@@ -211,7 +213,7 @@ interface Node extends Doc {
   is(css: string): boolean;
 }
 ```
-- **PLG-22** Parsing is **synchronous** and runs inside the sandbox using a bundled HTML5 parser and CSS-selector engine compiled into the runtime snapshot. It supports CSS Level 3 selectors plus `:contains(text)` and `:has(sel)`. The host does not expose a live DOM or run scripts.
+- **PLG-22** Parsing is **synchronous**. The host parses the HTML (an HTML5-tolerant parser plus a CSS-selector engine) and gives the plugin **numeric node handles** wrapped in `Node` objects. Within one call, the same node always has the same handle, so `a.next() === b`-style identity checks work through the wrapper's handle. Handles are released when each source method call returns. A plugin MUST NOT keep `Doc`/`Node` objects between calls. Supported selectors are CSS Level 3 plus `:contains(text)` and `:has(sel)`. The host does not expose a live DOM or run scripts.
 
 ### 4.3 `host.json`, `host.url`, `host.encoding`
 - `host.url.resolve(base, rel): string`

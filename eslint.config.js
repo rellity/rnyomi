@@ -70,4 +70,9 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    // Plugin bundles run inside the QuickJS sandbox, where `host` is the only API.
+    files: ['test-fixtures/plugins/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: { host: 'readonly', globalThis: 'readonly' } },
+  },
 ]);

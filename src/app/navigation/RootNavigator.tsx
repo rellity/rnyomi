@@ -12,7 +12,12 @@ import { useMemo, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AddRepoScreen } from '../../features/browse/screens/AddRepoScreen';
+import { updateCount } from '../../features/browse/pluginSections';
 import { BrowseScreen } from '../../features/browse/screens/BrowseScreen';
+import { PluginDetailsScreen } from '../../features/browse/screens/PluginDetailsScreen';
+import { ReposScreen } from '../../features/browse/screens/ReposScreen';
+import { SourceSettingsScreen } from '../../features/browse/screens/SourceSettingsScreen';
+import { usePluginCatalog } from '../../features/browse/usePlugins';
 import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
 import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
@@ -54,6 +59,7 @@ function Tabs() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [startTab] = useSetting('app.startTab');
+  const updates = updateCount(usePluginCatalog());
   const initialRouteName = ({ library: 'Library', browse: 'Browse', history: 'History' } as const)[startTab];
   return (
     <Tab.Navigator
@@ -68,7 +74,11 @@ function Tabs() {
       })}
     >
       <Tab.Screen name="Library" component={LibraryScreen} options={{ title: t('tab.library') }} />
-      <Tab.Screen name="Browse" component={BrowseScreen} options={{ title: t('tab.browse') }} />
+      <Tab.Screen
+        name="Browse"
+        component={BrowseScreen}
+        options={{ title: t('tab.browse'), tabBarBadge: updates > 0 ? updates : undefined }}
+      />
       <Tab.Screen name="History" component={HistoryScreen} options={{ title: t('tab.history') }} />
       <Tab.Screen name="More" component={MoreScreen} options={{ title: t('tab.more') }} />
     </Tab.Navigator>
@@ -108,6 +118,9 @@ export function RootNavigator() {
           component={AddRepoScreen}
           options={{ title: t('addRepo.title'), presentation: 'modal' }}
         />
+        <Stack.Screen name="Repos" component={ReposScreen} options={{ title: t('repos.title') }} />
+        <Stack.Screen name="PluginDetails" component={PluginDetailsScreen} />
+        <Stack.Screen name="SourceSettings" component={SourceSettingsScreen} />
         <Stack.Screen name="Settings" component={SettingsHomeScreen} options={{ title: t('settings.title') }} />
         <Stack.Screen name="SettingsSection" component={SettingsSectionScreen} />
         <Stack.Screen name="About" component={AboutScreen} options={{ title: t('more.about') }} />

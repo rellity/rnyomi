@@ -18,6 +18,9 @@ export type RootStackParamList = {
   Reader: { mangaId?: number; chapterId?: number };
   /** Deep link: rnyomi://add-repo?url=<enc> */
   AddRepo: { url?: string };
+  Repos: undefined;
+  PluginDetails: { pluginId: string };
+  SourceSettings: { sourceId: string; title: string };
   Settings: undefined;
   SettingsSection: { section: SettingSection };
   About: undefined;

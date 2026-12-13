@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
 
+import type { PluginService } from '../../domain/plugins/types';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
 import type { SettingsService } from '../../domain/settings/SettingsService';
 
@@ -10,6 +11,7 @@ import type { SettingsService } from '../../domain/settings/SettingsService';
  */
 export interface Services {
   settings: SettingsService;
+  plugins: PluginService;
 }
 
 const ServicesContext = createContext<Services | null>(null);

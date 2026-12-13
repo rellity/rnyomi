@@ -1,4 +1,5 @@
 import init from './0001_init';
+import repoIndexCache from './0002_repo_index_cache';
 
 export interface Migration {
   /** Schema version this migration produces. Must be contiguous from 1. */
@@ -12,4 +13,7 @@ export interface Migration {
  * `NNNN_description.ts` exporting its SQL as the default export and append it
  * here. Never edit a migration that has shipped.
  */
-export const migrations: readonly Migration[] = [{ version: 1, name: 'init', sql: init }];
+export const migrations: readonly Migration[] = [
+  { version: 1, name: 'init', sql: init },
+  { version: 2, name: 'repo_index_cache', sql: repoIndexCache },
+];

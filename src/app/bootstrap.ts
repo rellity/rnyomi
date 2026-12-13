@@ -1,23 +1,54 @@
+import Constants from 'expo-constants';
+
 import type { Database } from '../data/db/driver';
 import { openExpoDriver } from '../data/db/expoDriver';
 import { checkpoint, DB_NAME, initDatabase } from '../data/db/openDatabase';
+import { ExpoBundleStore } from '../data/plugins/expoBundleStore';
+import { HttpClient } from '../data/plugins/host/http';
+import { PluginHost } from '../data/plugins/PluginHost';
+import { PluginManager } from '../data/plugins/PluginManager';
 import { SettingsStore } from '../data/settings/SettingsStore';
 import type { Services } from '../features/shared/services';
+import { i18n } from '../i18n';
 
 export type BootResult =
   | { status: 'ready'; db: Database; services: Services }
   | { status: 'failed'; error: unknown; dbPath: string | null };
 
+export const APP_VERSION: string = Constants.expoConfig?.version ?? '0.0.0';
+
+/** Wires data-layer implementations to the domain interfaces features use. */
+export function createServices(db: Database): Services {
+  const settings = new SettingsStore(db);
+  const bundles = new ExpoBundleStore();
+  const http = new HttpClient({
+    fetch: (...args) => fetch(...args),
+    allowPrivateNetwork: __DEV__, // PLG-17: refused in release builds
+    userAgent: () => settings.get('advanced.userAgent'),
+  });
+  const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en' });
+  const plugins = new PluginManager({
+    db,
+    host,
+    bundles,
+    fetch: (...args) => fetch(...args),
+    hostVersion: APP_VERSION,
+    allowLocalHttp: __DEV__,
+    refreshHours: () => settings.get('browse.repoRefreshHours'),
+  });
+  return { settings, plugins };
+}
+
 /**
  * Composition root. Opens the database, runs migrations before any UI reads
- * data (DAT-08) and wires data-layer implementations to domain interfaces.
+ * data (DAT-08) and builds the services.
  */
 export function boot(): BootResult {
   let raw: ReturnType<typeof openExpoDriver> | null = null;
   try {
     raw = openExpoDriver(DB_NAME);
     const db = initDatabase(raw);
-    return { status: 'ready', db, services: { settings: new SettingsStore(db) } };
+    return { status: 'ready', db, services: createServices(db) };
   } catch (error) {
     const dbPath = raw?.path ?? null;
     if (raw) {

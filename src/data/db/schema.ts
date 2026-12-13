@@ -11,6 +11,7 @@ export const repo = sqliteTable('repo', {
   name: text('name').notNull(),
   lastFetchedAt: integer('lastFetchedAt').notNull().default(0),
   lastError: text('lastError'),
+  indexJson: text('indexJson'),
 });
 
 export const plugin = sqliteTable('plugin', {

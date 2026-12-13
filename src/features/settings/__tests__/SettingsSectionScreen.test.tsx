@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Text } from 'react-native';
 
 import { settingKeys, settingSections } from '../../../domain/settings/registry';
+import { FakePluginService } from '../../../domain/plugins/testing/FakePluginService';
 import { InMemorySettings } from '../../../domain/settings/testing/InMemorySettings';
 import { initI18n } from '../../../i18n';
 import en from '../../../i18n/en.json';
@@ -18,7 +19,7 @@ async function setup(section: 'reader' | 'general' = 'reader') {
     navigation,
   } as unknown as Parameters<typeof SettingsSectionScreen>[0];
   await render(
-    <ServicesProvider services={{ settings: store }}>
+    <ServicesProvider services={{ plugins: new FakePluginService(), settings: store }}>
       <SettingsSectionScreen {...props} />
     </ServicesProvider>,
   );
@@ -34,7 +35,7 @@ describe('@req SET-02 live settings', () => {
   it('useSetting re-renders in the same act() as the write', async () => {
     const store = new InMemorySettings();
     await render(
-      <ServicesProvider services={{ settings: store }}>
+      <ServicesProvider services={{ plugins: new FakePluginService(), settings: store }}>
         <Probe />
       </ServicesProvider>,
     );

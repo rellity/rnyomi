@@ -39,6 +39,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `browse.showNsfw` | bool | false | PLG-08 |
 | `browse.hideLocal` | bool | false | |
 | `browse.repoRefreshHours` | int | 24 | PLG §1.1 |
+| `browse.repoWarningAccepted` | bool | false | PLG-02. Internal: set when the third-party code warning is accepted; not shown on the settings screen, cleared by *Reset* |
 
 ### Series details
 | Key | Type | Default | Ref |

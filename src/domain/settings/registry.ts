@@ -40,6 +40,8 @@ export interface SettingDef<T> {
   control: SettingControl;
   default: T;
   validate(value: unknown): value is T;
+  /** Internal state kept with settings but not shown on the settings screens. */
+  hidden?: boolean;
 }
 
 // ---- builders -------------------------------------------------------------
@@ -49,6 +51,12 @@ const bool = (section: SettingSection, def: boolean): SettingDef<boolean> => ({
   control: { type: 'switch' },
   default: def,
   validate: (v): v is boolean => typeof v === 'boolean',
+});
+
+/** A boolean the app records for itself (for example "warning acknowledged"). */
+const internalBool = (section: SettingSection, def: boolean): SettingDef<boolean> => ({
+  ...bool(section, def),
+  hidden: true,
 });
 
 function oneOf<const T extends readonly string[]>(
@@ -201,6 +209,7 @@ export const settingsRegistry = {
   'browse.showNsfw': bool('browse', false),
   'browse.hideLocal': bool('browse', false),
   'browse.repoRefreshHours': intRange('browse', 1, 168, 24),
+  'browse.repoWarningAccepted': internalBool('browse', false),
 
   // Series details
   'details.chapterSort': json('details', { by: 'source' as (typeof chapterSortFields)[number], desc: false }, isSort(chapterSortFields)),
@@ -272,5 +281,5 @@ export function isSettingKey(key: string): key is SettingKey {
 }
 
 export function keysInSection(section: SettingSection): SettingKey[] {
-  return settingKeys.filter((k) => settingsRegistry[k].section === section);
+  return settingKeys.filter((k) => settingsRegistry[k].section === section && !settingsRegistry[k].hidden);
 }
