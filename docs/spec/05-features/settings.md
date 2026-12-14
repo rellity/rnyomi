@@ -12,6 +12,7 @@ This document lists every user-visible preference in v1, with its storage key, t
   - **Android log:** Android's system log (logcat) lines for rnyomi's own processes. This includes Mihon extension failures with their stack traces.
 
   The screen shows the last 400 lines of the selected log.
+- **SET-05** *Check for updates* (More → About) asks the GitHub releases API for the latest release of `rellity/rnyomi` and compares its tag with the installed version (semver; a pre-release sorts before its release). If the release is newer, a dialog shows its version and notes, with *Later* and *Download*. *Download* opens the release's APK asset (or the release page when it has none) in the browser. With `app.checkUpdates` on, the same check runs once per launch and stays silent when it fails or finds nothing. With it off, rnyomi makes no update request unless the user taps *Check for updates* (NFR-20). Releases are built by `.github/workflows/release.yml` when a `v<version>` tag is pushed.
 
 ## Screen structure (More → Settings)
 
@@ -24,7 +25,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `app.dateFormat` | `system` \| `relative` \| pattern | `system` | |
 | `app.secureScreen` | `never` \| `incognito` \| `always` | `never` | Sets FLAG_SECURE (blocks screenshots and recents preview) |
 | `app.startTab` | `library` \| `browse` \| `history` | `library` | |
-| `app.checkUpdates` | bool | false | Checks the project's GitHub releases for a new app version (NFR-20) |
+| `app.checkUpdates` | bool | false | Checks the project's GitHub releases for a new app version at launch (SET-05, NFR-20). Also on More → About |
 
 ### Library
 | Key | Type | Default | Ref |

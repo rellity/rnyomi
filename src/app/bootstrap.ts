@@ -29,6 +29,8 @@ import { cachingFetchBytes } from '../data/reader/byteCache';
 import { fetchBytesWith, PageImagePipeline, withFileUris, xhrFetchBytes } from '../data/reader/PageImagePipeline';
 import { PageFileCache } from '../data/reader/pageFiles';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
+import { githubLatestRelease } from '../data/updates/githubReleases';
+import { UpdateService } from '../domain/updates/updates';
 import { rnyomiMihon } from '../data/mihon/MihonNative';
 import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
 import { Downloader } from '../domain/downloads/Downloader';
@@ -169,7 +171,8 @@ export function createServices(db: Database): Services {
     texts,
     app: appVisibility,
   });
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  const updates = new UpdateService(APP_VERSION, githubLatestRelease(fetch));
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**

@@ -524,5 +524,18 @@
   "time.hoursMinutes": "{{h}} h {{m}} min",
   "history.total": "Total reading time: {{time}}",
   "history.readFor": "Read for {{time}}",
-  "details.readFor": "Read for {{time}}"
+  "details.readFor": "Read for {{time}}",
+  "update.check": "Check for updates",
+  "update.tapToCheck": "Looks for a newer release on GitHub",
+  "update.checking": "Checking…",
+  "update.upToDate": "You're on the latest version",
+  "update.available": "Version {{version}} is available",
+  "update.installed": "You have {{version}}.",
+  "update.later": "Later",
+  "update.download": "Download",
+  "update.releases": "Releases",
+  "update.autoSummary": "When rnyomi starts, ask GitHub whether a newer release is out",
+  "update.error.network": "Couldn't reach GitHub. Check your connection",
+  "update.error.http": "GitHub didn't answer the update check. Try again later",
+  "update.error.parse": "GitHub sent a release rnyomi couldn't read"
 }

@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { UpdateOnStartup } from '../features/more/components/UpdateOnStartup';
 import { SecureScreen } from '../features/shared/SecureScreen';
 import { ServicesProvider, useSetting } from '../features/shared/services';
 import { initI18n } from '../i18n';
@@ -35,6 +36,7 @@ export default function App() {
           <SecureScreen />
           <ThemedRoot>
             <RootNavigator />
+            <UpdateOnStartup />
           </ThemedRoot>
         </ServicesProvider>
       </SafeAreaProvider>
