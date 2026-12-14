@@ -12,7 +12,7 @@
     "android": {
       "package": "app.rnyomi",
       "adaptiveIcon": {
-        "backgroundColor": "#1C1A2E",
+        "backgroundColor": "#14121C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
