@@ -28,10 +28,10 @@ Use `npx expo install <pkg>` to add Expo-compatible packages. Without access to 
 
 ## Releases
 
-`.github/workflows/release.yml` builds the release APK and publishes it on the repository's GitHub releases page whenever a `v<version>` tag is pushed. The app's *Check for updates* (More → About, SET-05) reads those releases.
+`.github/workflows/release.yml` builds the release APK and publishes it on the repository's GitHub releases page as `v<version>`, taking the version from `app.json`. The app's *Check for updates* (More → About, SET-05) reads those releases.
 
 1. Bump `version` in `app.json` (and `package.json`), and set `android.versionCode` to `major*10000 + minor*100 + patch`. `node tools/release-version.mjs` checks this.
-2. Commit, then `git tag v<version> && git push origin v<version>`.
+2. Commit and push to `main`. A change to `app.json` on `main` starts the workflow, which creates the tag with the release. A version that is already released is skipped. Pushing a `v<version>` tag, or *Run workflow* on the Actions tab, also starts it.
 
 The APK is signed with the Expo template key that prebuild writes, and the workflow refuses any other certificate, so each release installs over the one before.
 

@@ -1,12 +1,17 @@
 name: release
-# Builds the release APK and publishes it as a GitHub release when a version tag is pushed:
-#   bump expo.version and expo.android.versionCode in app.json (see tools/release-version.mjs),
-#   commit, then `git tag v<version> && git push origin v<version>`.
+# Builds the release APK and publishes it as a GitHub release v<version>, where <version> is
+# expo.version in app.json. It runs when app.json (or this file) changes on main, when a v* tag
+# is pushed, or by hand (Actions → release → Run workflow). A version that already has a release
+# is skipped, so to release: bump expo.version and expo.android.versionCode in app.json
+# (see tools/release-version.mjs), commit and push. The tag is created with the release.
 # The app's "Check for updates" (SET-05) reads these releases.
 
 on:
   push:
+    branches: [main]
+    paths: ['app.json', '.github/workflows/release.yml']
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -44,11 +49,21 @@ jobs:
 
       - run: npm ci
 
-      - name: Tag matches app.json
+      - name: Version and whether it is already released
         id: version
-        run: echo "version=$(node tools/release-version.mjs "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then V=$(node tools/release-version.mjs "$GITHUB_REF_NAME"); else V=$(node tools/release-version.mjs); fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1 && [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "v$V is already released; bump the version in app.json to release again."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Checks
+        if: steps.version.outputs.skip != 'true'
         run: |
           npm run lint
           npm run typecheck
@@ -57,11 +72,13 @@ jobs:
           npm run check:trace
 
       - name: Generate the Android project
+        if: steps.version.outputs.skip != 'true'
         run: npx expo prebuild --platform android --no-install --clean
         env:
           EXPO_OFFLINE: '1'
 
       - name: Build the release APK
+        if: steps.version.outputs.skip != 'true'
         working-directory: android
         env:
           NODE_ENV: production
@@ -73,6 +90,7 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Verify the signature and name the APK
+        if: steps.version.outputs.skip != 'true'
         id: apk
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
@@ -89,13 +107,15 @@ jobs:
           ls -l "$OUT"
 
       - name: Release notes
+        if: steps.version.outputs.skip != 'true'
         run: |
-          PREV=$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          TAG="${{ steps.version.outputs.tag }}"
+          PREV=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1 || true)
           {
             if [ -n "$PREV" ]; then
               echo "## Changes since $PREV"
               echo
-              git log --no-merges --pretty='- %s' "$PREV..$GITHUB_REF_NAME" | grep -E '^- (feat|fix|perf)' || echo "- Maintenance only"
+              git log --no-merges --pretty='- %s' "$PREV..$GITHUB_SHA" | grep -E '^- (feat|fix|perf)' || echo "- Maintenance only"
             else
               echo "First release built by CI."
             fi
@@ -105,13 +125,15 @@ jobs:
           cat notes.md
 
       - name: Publish
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           FILE="${{ steps.apk.outputs.file }}"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" --clobber
+          TAG="${{ steps.version.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" "$FILE.sha256" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" \
-              --title "rnyomi ${{ steps.version.outputs.version }}" --notes-file notes.md --verify-tag
+            gh release create "$TAG" "$FILE" "$FILE.sha256" --target "$GITHUB_SHA" \
+              --title "rnyomi ${{ steps.version.outputs.version }}" --notes-file notes.md
           fi
