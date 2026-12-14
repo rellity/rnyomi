@@ -14,6 +14,17 @@ android {
     // Extensions load host classes by name, so R8 must keep them (applied to the app).
     consumerProguardFiles 'consumer-proguard.pro'
   }
+  testOptions {
+    unitTests.all {
+      // Opt-in smoke test against a real extension (see ExtensionSmokeTest).
+      ['mihon.extJar', 'mihon.extApk', 'mihon.extClass', 'mihon.extLang', 'mihon.outDir', 'mihon.chapterUrl'].each { k ->
+        if (project.hasProperty(k)) systemProperty k, project.property(k)
+      }
+      // dex2jar output has no stack map frames; the JVM verifier would reject it.
+      if (project.hasProperty('mihon.extJar')) jvmArgs '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationRemote', '-XX:-BytecodeVerificationLocal'
+      testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true; exceptionFormat 'full' }
+    }
+  }
 }
 
 // Mihon's sources use context parameters and kotlin.time.Instant.
@@ -45,4 +56,10 @@ dependencies {
   api 'androidx.preference:preference-ktx:1.2.1'
   api 'androidx.webkit:webkit:1.18.0'
   api 'com.github.zhanghai.quickjs-java:quickjs-android:547f5b1597'
+
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation('org.robolectric:robolectric:4.16') {
+    // Native graphics/SQLite runtime: not needed here (legacy modes below), and very large.
+    exclude group: 'org.robolectric', module: 'nativeruntime-dist-compat'
+  }
 }
