@@ -105,7 +105,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `local.folders` | SAF URI[] | [] |
 
 ### Advanced
-Actions (not stored values): *Clear image cache* (shows the size), *Clear all cookies*, *Clear WebView data*, *Clean up orphaned series* (DAT-04, run now), *Reindex downloads* (DAT-05, run now), *Export database* (copy of `rnyomi.db`), *Show app logs*. Plus the stored setting `advanced.userAgent` (string, empty = default, PLG-18).
+Actions (not stored values): *Clear image cache* (shows the size), *Clear all cookies*, *Clear WebView data*, *Clean up orphaned series* (DAT-04, run now), *Reindex downloads* (DAT-05, run now), *Export database* (copy of `rnyomi.db`), *Show app logs*. Plus the stored setting `advanced.userAgent` (string, empty = the built-in browser `User-Agent`, PLG-18).
 
 ### About
 Version, licence, open-source licences (`THIRD_PARTY_NOTICES`), the spec version this build implements, and the link to the project repository.

@@ -31,6 +31,8 @@ import { PageFileCache } from '../data/reader/pageFiles';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
 import { githubLatestRelease } from '../data/updates/githubReleases';
 import { UpdateService } from '../domain/updates/updates';
+import { ChallengeBroker } from '../domain/sources/challenge';
+import { effectiveUserAgent } from '../domain/sources/userAgent';
 import { rnyomiMihon } from '../data/mihon/MihonNative';
 import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
 import { Downloader } from '../domain/downloads/Downloader';
@@ -55,10 +57,12 @@ export const APP_VERSION: string = Constants.expoConfig?.version ?? '0.0.0';
 export function createServices(db: Database): Services {
   const settings = new SettingsStore(db);
   const bundles = new ExpoBundleStore();
+  const challenges = new ChallengeBroker();
   const http = new HttpClient({
     fetch: (...args) => fetch(...args),
     allowPrivateNetwork: __DEV__, // PLG-17: refused in release builds
-    userAgent: () => settings.get('advanced.userAgent'),
+    userAgent: () => effectiveUserAgent(settings.get('advanced.userAgent')),
+    challenges, // PLG-21: solved in the app's hidden WebView while the UI is up
   });
   const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en', secrets: new ExpoSecretStore() });
   const plugins = new PluginManager({
@@ -172,7 +176,7 @@ export function createServices(db: Database): Services {
     app: appVisibility,
   });
   const updates = new UpdateService(APP_VERSION, githubLatestRelease(fetch));
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, challenges, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**

@@ -7,6 +7,7 @@ import { IconButton, Screen } from '../../../ui/components';
 import { ProgressBar } from '../../../ui/components/media';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useSetting } from '../../shared/services';
+import { effectiveUserAgent } from '../../../domain/sources/userAgent';
 
 /**
  * PLG-21: the user completes a site's verification or login here. Cookies set
@@ -41,7 +42,8 @@ export function WebViewScreen({ route, navigation }: RootScreenProps<'WebView'>)
           javaScriptCanOpenWindowsAutomatically={false}
           setSupportMultipleWindows={false}
           mixedContentMode="never"
-          userAgent={userAgent || undefined}
+          // The same User-Agent as plugin and Mihon requests: a cleared challenge is tied to it.
+          userAgent={effectiveUserAgent(userAgent)}
           sharedCookiesEnabled
           thirdPartyCookiesEnabled
           onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}

@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { UpdateOnStartup } from '../features/more/components/UpdateOnStartup';
+import { ChallengeHost } from '../features/shared/ChallengeHost';
 import { SecureScreen } from '../features/shared/SecureScreen';
 import { ServicesProvider, useSetting } from '../features/shared/services';
 import { initI18n } from '../i18n';
@@ -37,6 +38,7 @@ export default function App() {
           <ThemedRoot>
             <RootNavigator />
             <UpdateOnStartup />
+            <ChallengeHost />
           </ThemedRoot>
         </ServicesProvider>
       </SafeAreaProvider>

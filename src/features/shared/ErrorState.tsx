@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { View } from 'react-native';
@@ -21,6 +21,21 @@ export function ErrorState({ error, sourceName, onRetry, webUrl }: { error: unkn
   const e = describeError(t, error, sourceName);
   const url = (error as { url?: string } | null)?.url ?? webUrl ?? null;
   const offline = (error as { code?: string } | null)?.code === 'NETWORK';
+  // PLG-21: coming back from the WebView retries, so a solved challenge needs no extra tap.
+  const openedWebView = useRef(false);
+  useEffect(
+    () =>
+      navigation.addListener('focus', () => {
+        if (!openedWebView.current) return;
+        openedWebView.current = false;
+        onRetry?.();
+      }),
+    [navigation, onRetry],
+  );
+  const openWebView = (to: string) => {
+    openedWebView.current = true;
+    navigation.navigate('WebView', { url: to, title: sourceName });
+  };
   return (
     <View accessibilityRole="alert" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md }}>
       <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised }}>
@@ -37,7 +52,7 @@ export function ErrorState({ error, sourceName, onRetry, webUrl }: { error: unkn
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.sm }}>
         {onRetry ? <Button label={t('common.retry')} onPress={onRetry} /> : null}
         {e.action === 'webview' && url ? (
-          <Button kind="secondary" label={t('common.openInWebView')} onPress={() => navigation.navigate('WebView', { url, title: sourceName })} />
+          <Button kind="secondary" label={t('common.openInWebView')} onPress={() => openWebView(url)} />
         ) : null}
       </View>
       {e.detail ? (

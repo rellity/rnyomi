@@ -3,7 +3,9 @@
  * React Native's OkHttp stack, whose cookie jar is shared with the WebView
  * (PLG-18), so challenge cookies solved in the WebView apply here too.
  */
+import type { ChallengeSolver } from '../../../domain/sources/challenge';
 import { SourceError } from '../../../domain/sources/errors';
+import { DEFAULT_USER_AGENT } from '../../../domain/sources/userAgent';
 import type { HttpRequestSpec } from '../../../domain/sources/types';
 import { bytesToBase64, utf8Decode } from './encoding';
 import { isPrivateHost } from './netGuard';
@@ -26,7 +28,12 @@ export interface HttpClientOptions {
   allowPrivateNetwork: boolean;
   /** Returns the User-Agent to send when the plugin does not set one. Empty = platform default. */
   userAgent: () => string;
+  /** PLG-21: clears challenges in a hidden WebView, then the request is sent again. */
+  challenges?: ChallengeSolver;
 }
+
+/** How much of a page the challenge check reads. */
+const CHALLENGE_SNIFF_BYTES = 20_000;
 
 export interface RequestContext {
   limiter: RateLimiter;
@@ -46,6 +53,11 @@ export function isChallenge(status: number, headers: Record<string, string>, bod
     head.includes('ddos-guard') ||
     head.includes('id="challenge-form"')
   );
+}
+
+function userAgentOf(headers: Record<string, string>): string {
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === 'user-agent');
+  return key ? (headers[key] ?? '') : '';
 }
 
 function headersToRecord(h: Headers): Record<string, string> {
@@ -89,12 +101,44 @@ export class HttpClient {
     return u;
   }
 
+  /**
+   * Sends a plugin request. A challenge page (PLG-21) is handed to the challenge
+   * solver when one is available; once it is cleared the request is sent again,
+   * once. Otherwise, or when it can't be cleared, it fails with CHALLENGE.
+   */
   async request(ctx: RequestContext, req: HttpRequestSpec): Promise<HttpResponseData> {
-    this.checkUrl(req.url);
-    const method = req.method ?? 'GET';
+    try {
+      return await this.send(ctx, req);
+    } catch (e) {
+      const solver = this.opts.challenges;
+      if (!(e instanceof SourceError) || e.code !== 'CHALLENGE' || !e.url || !solver?.available()) throw e;
+      const url = e.url;
+      const userAgent = userAgentOf(this.headersFor(ctx, req)) || DEFAULT_USER_AGENT;
+      const cleared = await solver.solve({ url, userAgent, solved: () => this.cleared(url, userAgent, ctx.signal), signal: ctx.signal });
+      if (ctx.signal?.aborted) throw new SourceError('CANCELLED');
+      if (!cleared) throw e;
+      return this.send(ctx, req);
+    }
+  }
+
+  /** Whether `url` now answers without a challenge, with the solving WebView's User-Agent. */
+  private async cleared(url: string, userAgent: string, signal?: AbortSignal): Promise<boolean> {
+    const res = await this.opts.fetch(url, { headers: { 'User-Agent': userAgent }, signal });
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return !isChallenge(res.status, headersToRecord(res.headers), utf8Decode(bytes.subarray(0, CHALLENGE_SNIFF_BYTES)));
+  }
+
+  private headersFor(ctx: RequestContext, req: HttpRequestSpec): Record<string, string> {
     const headers: Record<string, string> = { ...ctx.defaultHeaders, ...(req.headers ?? {}) };
     const ua = this.opts.userAgent();
-    if (ua && !Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent')) headers['User-Agent'] = ua;
+    if (ua && !userAgentOf(headers)) headers['User-Agent'] = ua;
+    return headers;
+  }
+
+  private async send(ctx: RequestContext, req: HttpRequestSpec): Promise<HttpResponseData> {
+    this.checkUrl(req.url);
+    const method = req.method ?? 'GET';
+    const headers = this.headersFor(ctx, req);
     const body = encodeBody(req.body, headers);
     const timeout = Math.min(Math.max(req.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS);
 
@@ -137,7 +181,7 @@ export class HttpClient {
 
         const kind = req.responseType ?? 'text';
         const text = kind === 'base64' ? '' : utf8Decode(buf);
-        if (isChallenge(res.status, resHeaders, kind === 'base64' ? utf8Decode(buf.subarray(0, 20_000)) : text)) {
+        if (isChallenge(res.status, resHeaders, kind === 'base64' ? utf8Decode(buf.subarray(0, CHALLENGE_SNIFF_BYTES)) : text)) {
           throw new SourceError('CHALLENGE', `HTTP ${res.status}`, res.url || req.url);
         }
         let parsed: unknown = text;

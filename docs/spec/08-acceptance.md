@@ -65,7 +65,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | PLG-18 | Cookie set in WebView is sent by a plugin request; source headers merged under per-request headers | N, E |
 | PLG-19 | 50 parallel calls are queued to ≤ 4 concurrent and ≤ 10/s; a stricter plugin limit is honoured | N |
 | PLG-20 | 404 returned as a response object; DNS failure → `NETWORK`; 25 MB body → `TOO_LARGE` | N |
-| PLG-21 | Mock challenge page → `CHALLENGE` → *Open in WebView* → completion → original action succeeds | E |
+| PLG-21 | Challenge pages detected; a challenge cleared in the hidden WebView repeats the request with the solving `User-Agent`; attempts shared per host, time out into `CHALLENGE` with a cooldown, skipped without a UI; *Open in WebView* then coming back retries. Device: mock challenge page → completion → original action succeeds | U, C, E |
 | PLG-22 | Selector suite (L3 + `:contains`, `:has`) passes; 1 MB HTML parses in ≤ 150 ms | N, F |
 | PLG-23 | Crypto matches published test vectors (MD5, SHA, HMAC, AES-CBC/CTR/GCM) | N |
 | PLG-24 | Tile, XOR and AES transforms render the original image; the downloaded file is descrambled | N, E |

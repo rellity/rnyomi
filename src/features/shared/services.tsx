@@ -11,6 +11,7 @@ import type { ProgressTracker } from '../../domain/reader/ProgressTracker';
 import type { ReaderDevice } from '../../domain/reader/device';
 import type { ChapterLoader, PageTools } from '../../domain/reader/pages';
 import type { PluginService } from '../../domain/plugins/types';
+import type { ChallengeHostPort } from '../../domain/sources/challenge';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
 import type { Updates } from '../../domain/updates/updates';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
@@ -44,6 +45,8 @@ export interface Services {
   folders?: { pick(): Promise<string | null>; label(path: string): string };
   /** Settings → Logs (SET-04); absent where the native module isn't built in. */
   logs?: LogService;
+  /** Hidden WebView jobs that clear plugin anti-bot challenges (PLG-21); absent in some tests. */
+  challenges?: ChallengeHostPort;
   /** App update check against GitHub releases (SET-05); absent in some tests. */
   updates?: Updates;
   /** Background-work holder (DL-02, LIB-09); absent in some tests. */

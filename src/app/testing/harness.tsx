@@ -33,11 +33,23 @@ import { initI18n } from '../../i18n';
 
 initI18n('en');
 
+const navListeners = new Map<string, Set<() => void>>();
+
 export const mockNav = {
   navigate: jest.fn(),
   replace: jest.fn(),
   goBack: jest.fn(),
   setOptions: jest.fn(),
+  addListener: jest.fn((event: string, cb: () => void) => {
+    const set = navListeners.get(event) ?? new Set();
+    set.add(cb);
+    navListeners.set(event, set);
+    return () => set.delete(cb);
+  }),
+  /** Test helper: fire a navigation event such as 'focus' (coming back to the screen). */
+  emit(event: string) {
+    for (const cb of [...(navListeners.get(event) ?? [])]) cb();
+  },
 };
 
 export function makeServices() {

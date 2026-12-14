@@ -216,7 +216,10 @@ export class MihonSource implements Source {
       if (opts?.signal?.aborted) throw new SourceError('CANCELLED');
       return result;
     } catch (e) {
-      throw toMihonError(e);
+      const err = toMihonError(e);
+      // PLG-21: Mihon's own solver gave up (an interactive challenge); the site is where to solve it by hand.
+      if (err.code === 'CHALLENGE' && !err.url && this.info.baseUrl) throw new SourceError(err.code, err.detail, this.info.baseUrl);
+      throw err;
     }
   }
 

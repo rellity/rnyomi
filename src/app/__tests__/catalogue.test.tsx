@@ -68,6 +68,23 @@ describe('@req ARC-05 catalogue states', () => {
     expect(screen.getByText(en['error.CHALLENGE'])).toBeTruthy();
     await fireEvent.press(screen.getAllByText(en['common.openInWebView']).at(-1)!);
     expect(mockNav.navigate).toHaveBeenCalledWith('WebView', { url: 'https://fake.test/popular', title: 'Fake' });
+    // Coming back from the WebView retries without another tap.
+    await act(async () => {
+      mockNav.emit('focus');
+    });
+    await flush();
+    expect(screen.getByText('Series 1')).toBeTruthy();
+  });
+
+  it('@req PLG-21 returning to the screen without opening the WebView does not retry', async () => {
+    const { h, src } = setup();
+    src.failNext.getPopular = new SourceError('CHALLENGE', 'HTTP 503', 'https://fake.test/popular');
+    await show(h);
+    await act(async () => {
+      mockNav.emit('focus');
+    });
+    await flush();
+    expect(screen.getByText(en['error.CHALLENGE'])).toBeTruthy();
   });
 });
 
