@@ -116,7 +116,7 @@ export function RootNavigator() {
         <Stack.Screen
           name="Reader"
           component={ReaderScreen}
-          options={{ title: t('reader.title'), animation: 'fade' }}
+          options={{ title: t('reader.title'), animation: 'fade', headerShown: false }}
         />
         <Stack.Screen
           name="AddRepo"

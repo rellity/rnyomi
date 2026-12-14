@@ -6,10 +6,13 @@ import { parseChapterNumber } from '../../domain/library/chapters';
 import type {
   Chapter,
   ChapterFilter,
+  HistoryEntry,
+  HistoryQuery,
   ChapterSort,
   LibraryItem,
   LibraryQuery,
   LibraryRepository,
+  ProgressUpdate,
   Series,
   SyncResult,
 } from '../../domain/library/types';
@@ -37,6 +40,7 @@ interface MangaRow {
   lastRefreshedAt: number;
   chapterSort: string | null;
   chapterFilter: string | null;
+  readerMode: string | null;
 }
 
 interface ChapterRow {
@@ -84,6 +88,7 @@ const toSeries = (r: MangaRow): Series => ({
   lastRefreshedAt: r.lastRefreshedAt,
   chapterSort: parseJson<ChapterSort | null>(r.chapterSort, null),
   chapterFilter: parseJson<ChapterFilter | null>(r.chapterFilter, null),
+  readerMode: r.readerMode,
 });
 
 const toChapter = (r: ChapterRow): Chapter => ({
@@ -187,7 +192,7 @@ export class LibraryStore implements LibraryRepository {
   private seriesWhere(where: string, args: SqlParam[]): Series | null {
     const r = this.db.get<MangaRow>(
       `SELECT id, sourceId, url, title, author, artist, description, genres, status, coverUrl, inLibrary, dateAdded,
-         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter FROM manga WHERE ${where}`,
+         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter, readerMode FROM manga WHERE ${where}`,
       args,
     );
     return r ? toSeries(r) : null;
@@ -334,6 +339,99 @@ export class LibraryStore implements LibraryRepository {
       this.changed();
       return { added, updated, removed };
     });
+  }
+
+  getChapter(id: number): Chapter | null {
+    const r = this.db.get<ChapterRow>(
+      `SELECT ${CHAPTER_COLS} FROM chapter c LEFT JOIN download d ON d.chapterId = c.id WHERE c.id = ?`,
+      [id],
+    );
+    return r ? toChapter(r) : null;
+  }
+
+  setReaderMode(mangaId: number, mode: string | null): void {
+    this.db.run('UPDATE manga SET readerMode = ? WHERE id = ?', [mode, mangaId]);
+    this.changed();
+  }
+
+  saveProgress(chapterId: number, p: ProgressUpdate): void {
+    const sets: string[] = [];
+    const args: SqlParam[] = [];
+    if (p.read) sets.push('read = 1', 'lastPageRead = 0');
+    else if (p.lastPageRead !== undefined) {
+      sets.push('lastPageRead = ?');
+      args.push(Math.max(0, Math.floor(p.lastPageRead)));
+    }
+    if (p.pageCount !== undefined) {
+      sets.push('pageCount = ?');
+      args.push(p.pageCount);
+    }
+    if (!sets.length) return;
+    this.db.run(`UPDATE chapter SET ${sets.join(', ')} WHERE id = ?`, [...args, chapterId]);
+    this.changed();
+  }
+
+  // ---- history ----------------------------------------------------------------
+
+  touchHistory(chapterId: number, at: number): void {
+    this.db.run(
+      `INSERT INTO history (chapterId, lastReadAt) VALUES (?, ?)
+       ON CONFLICT(chapterId) DO UPDATE SET lastReadAt = excluded.lastReadAt`,
+      [chapterId, at],
+    );
+    this.changed();
+  }
+
+  addReadDuration(chapterId: number, ms: number): void {
+    if (ms <= 0) return;
+    this.db.run('UPDATE history SET readDurationMs = readDurationMs + ? WHERE chapterId = ?', [Math.round(ms), chapterId]);
+  }
+
+  history(q: HistoryQuery): HistoryEntry[] {
+    const select = `SELECT m.id AS mangaId, m.title, m.coverUrl, m.sourceId, s.pluginId,
+         c.id AS chapterId, c.name AS chapterName, c.number AS chapterNumber, c.read AS chapterRead,
+         (d.state = 'done') AS chapterDownloaded, h.lastReadAt
+       FROM history h
+       JOIN chapter c ON c.id = h.chapterId
+       JOIN manga m ON m.id = c.mangaId
+       LEFT JOIN source s ON s.id = m.sourceId
+       LEFT JOIN download d ON d.chapterId = c.id
+       WHERE h.chapterId = (
+         SELECT h2.chapterId FROM history h2 JOIN chapter c2 ON c2.id = h2.chapterId
+         WHERE c2.mangaId = m.id ORDER BY h2.lastReadAt DESC, h2.chapterId DESC LIMIT 1)
+       ORDER BY h.lastReadAt DESC, m.id DESC`;
+    type Row = Omit<HistoryEntry, 'sourceMissing' | 'chapterRead' | 'chapterDownloaded'> & {
+      pluginId: string | null;
+      chapterRead: number;
+      chapterDownloaded: number | null;
+    };
+    const search = q.search.trim();
+    const rows = search
+      ? this.db.all<Row>(select).filter((r) => fold(r.title).includes(fold(search))).slice(q.offset, q.offset + q.limit)
+      : this.db.all<Row>(`${select} LIMIT ? OFFSET ?`, [q.limit, q.offset]);
+    return rows.map(({ pluginId, chapterRead, chapterDownloaded, ...r }) => ({
+      ...r,
+      chapterRead: !!chapterRead,
+      chapterDownloaded: !!chapterDownloaded,
+      sourceMissing: r.sourceId !== 'local' && !pluginId,
+    }));
+  }
+
+  removeHistory(chapterIds: number[]): void {
+    this.tx(() => {
+      for (const id of chapterIds) this.db.run('DELETE FROM history WHERE chapterId = ?', [id]);
+      this.changed();
+    });
+  }
+
+  removeSeriesHistory(mangaId: number): void {
+    this.db.run('DELETE FROM history WHERE chapterId IN (SELECT id FROM chapter WHERE mangaId = ?)', [mangaId]);
+    this.changed();
+  }
+
+  clearHistory(): void {
+    this.db.run('DELETE FROM history');
+    this.changed();
   }
 
   setRead(chapterIds: number[], read: boolean): void {

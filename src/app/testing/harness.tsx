@@ -4,12 +4,15 @@
  */
 import { render } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { initDatabase } from '../../data/db/openDatabase';
 import { openNodeDriver } from '../../data/db/testing/nodeDriver';
 import { LibraryStore } from '../../data/library/LibraryStore';
 import { LibraryRefresher } from '../../domain/library/LibraryRefresher';
 import { SeriesService } from '../../domain/library/SeriesService';
+import { ChapterLoader, type PageImageLoader } from '../../domain/reader/pages';
+import { ProgressTracker } from '../../domain/reader/ProgressTracker';
 import { FakePluginService } from '../../domain/plugins/testing/FakePluginService';
 import { InMemorySettings } from '../../domain/settings/testing/InMemorySettings';
 import { FakeSource, FakeSourceGateway } from '../../domain/sources/testing/FakeSource';
@@ -33,7 +36,25 @@ export function makeServices() {
   const library = new LibraryStore(db);
   const series = new SeriesService({ library, sources });
   const refresher = new LibraryRefresher(series, () => settings.get('library.refresh.skipCompleted'));
-  const services: Services = { settings, plugins, sources, library, series, refresher };
+  const images: PageImageLoader & { calls: string[] } = {
+    calls: [],
+    async load(_sourceId, page) {
+      images.calls.push(page.imageUrl ?? '');
+      return { uri: page.imageUrl ?? '' };
+    },
+  };
+  const deleted: number[][] = [];
+  const reader = {
+    loader: new ChapterLoader({ sources, images }),
+    tracker: () =>
+      new ProgressTracker({
+        library,
+        incognito: () => settings.get('reader.incognito'),
+        deleteAfterRead: () => settings.get('downloads.deleteAfterRead'),
+        onDeleteDownloads: (ids) => deleted.push(ids),
+      }),
+  };
+  const services: Services = { settings, plugins, sources, library, series, refresher, reader };
   // Fake sources belong to an installed plugin row, so the library does not label them missing.
   db.run(
     `INSERT INTO plugin (id, repoId, name, version, apiVersion, lang, nsfw, sha256, bundlePath, enabled, installedAt, status)
@@ -44,7 +65,7 @@ export function makeServices() {
     db.run('INSERT OR IGNORE INTO source (id, pluginId, name, lang, supportsLatest) VALUES (?, ?, ?, ?, 1)', [id, 'test.fake', over.name ?? id, over.lang ?? 'en']);
     return sources.add(new FakeSource({ ...over, id }));
   };
-  return { db, services, settings, plugins, sources, library, series, refresher, addSource };
+  return { db, services, settings, plugins, sources, library, series, refresher, addSource, images, deleted };
 }
 
 export type Harness = ReturnType<typeof makeServices>;
@@ -58,9 +79,11 @@ export async function renderScreen<P extends object>(
 ) {
   const props = { route: { key: name, name, params }, navigation: mockNav } as unknown as P;
   return render(
-    <ServicesProvider services={h.services}>
-      <Screen {...props} />
-    </ServicesProvider>,
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 300, height: 600 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <ServicesProvider services={h.services}>
+        <Screen {...props} />
+      </ServicesProvider>
+    </SafeAreaProvider>,
   );
 }
 

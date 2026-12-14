@@ -19,6 +19,8 @@ export interface Series {
   lastRefreshedAt: number;
   chapterSort: ChapterSort | null;
   chapterFilter: ChapterFilter | null;
+  /** RDR-01 per-series override; null = use the default. */
+  readerMode: string | null;
 }
 
 export interface Chapter {
@@ -83,6 +85,34 @@ export interface SyncResult {
   removed: number;
 }
 
+/** HIS-01: one row per series, its most recently read chapter. */
+export interface HistoryEntry {
+  mangaId: number;
+  title: string;
+  coverUrl: string | null;
+  sourceId: string;
+  sourceMissing: boolean;
+  chapterId: number;
+  chapterName: string;
+  chapterNumber: number;
+  chapterRead: boolean;
+  chapterDownloaded: boolean;
+  lastReadAt: number;
+}
+
+export interface HistoryQuery {
+  search: string;
+  limit: number;
+  offset: number;
+}
+
+/** RDR-11/12 progress write. `read: true` also resets lastPageRead to 0. */
+export interface ProgressUpdate {
+  lastPageRead?: number;
+  pageCount?: number;
+  read?: boolean;
+}
+
 /** Persistence port for series, chapters and the library. */
 export interface LibraryRepository {
   /** DAT-03: insert or update catalogue fields; returns the row id. */
@@ -106,5 +136,17 @@ export interface LibraryRepository {
   librarySources(): { id: string; name: string }[];
   /** Other library series with the same title, case-insensitive, from another source. */
   sameTitleElsewhere(id: number): { title: string; sourceName: string } | null;
+  getChapter(id: number): Chapter | null;
+  /** RDR-01: null resets to the default mode. */
+  setReaderMode(mangaId: number, mode: string | null): void;
+  saveProgress(chapterId: number, p: ProgressUpdate): void;
+  /** RDR-13: upsert the history row with lastReadAt = at. */
+  touchHistory(chapterId: number, at: number): void;
+  addReadDuration(chapterId: number, ms: number): void;
+  history(q: HistoryQuery): HistoryEntry[];
+  /** HIS-03: never touches read flags or progress. */
+  removeHistory(chapterIds: number[]): void;
+  removeSeriesHistory(mangaId: number): void;
+  clearHistory(): void;
   subscribe(listener: () => void): () => void;
 }

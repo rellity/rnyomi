@@ -9,9 +9,12 @@ import { PluginHost } from '../data/plugins/PluginHost';
 import { PluginManager } from '../data/plugins/PluginManager';
 import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
+import { fetchBytesWith, PageImagePipeline } from '../data/reader/PageImagePipeline';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
 import { LibraryRefresher } from '../domain/library/LibraryRefresher';
 import { SeriesService } from '../domain/library/SeriesService';
+import { ChapterLoader } from '../domain/reader/pages';
+import { ProgressTracker } from '../domain/reader/ProgressTracker';
 import type { Services } from '../features/shared/services';
 import { i18n } from '../i18n';
 
@@ -45,7 +48,16 @@ export function createServices(db: Database): Services {
   library.collectGarbage(); // DAT-04
   const series = new SeriesService({ library, sources });
   const refresher = new LibraryRefresher(series, () => settings.get('library.refresh.skipCompleted'));
-  return { settings, plugins, sources, library, series, refresher };
+  const reader = {
+    loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytesWith((...a) => fetch(...a))) }),
+    tracker: () =>
+      new ProgressTracker({
+        library,
+        incognito: () => settings.get('reader.incognito'),
+        deleteAfterRead: () => settings.get('downloads.deleteAfterRead'),
+      }),
+  };
+  return { settings, plugins, sources, library, series, refresher, reader };
 }
 
 /**

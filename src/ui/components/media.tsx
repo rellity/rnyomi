@@ -17,6 +17,7 @@ export function CoverCard({
   onLongPress,
   width,
   testID,
+  action,
 }: {
   title: string;
   coverUrl: string | null;
@@ -27,6 +28,8 @@ export function CoverCard({
   onLongPress?: () => void;
   width: number;
   testID?: string;
+  /** Small button over the bottom-right corner (e.g. continue reading). */
+  action?: { label: string; onPress: () => void; testID?: string };
 }) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
@@ -67,6 +70,18 @@ export function CoverCard({
         ) : null}
         {selected ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.primary, opacity: 0.35 }]} />
+        ) : null}
+        {action ? (
+          <Pressable
+            testID={action.testID}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+            hitSlop={8}
+            onPress={action.onPress}
+            style={{ position: 'absolute', right: spacing.xs, bottom: spacing.xs, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <MaterialCommunityIcons name="play" size={20} color={colors.onPrimary} />
+          </Pressable>
         ) : null}
       </View>
       <Text variant="caption" numberOfLines={2} style={{ marginTop: spacing.xs }}>

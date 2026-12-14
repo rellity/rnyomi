@@ -29,3 +29,29 @@ Deviations and gaps:
 - **Covers** load by plain URL, without the source's image headers. Sites that require a `Referer` for covers will show the placeholder. Cover copying to `files/covers` (DAT-10) is not implemented yet.
 - **DAT-05** (download index reconciliation) depends on downloads and is part of M4.
 - **PLG-21 cookie sharing** relies on Android's shared cookie store between the WebView and React Native networking. This is unverified on a device.
+
+## M3 — Reader and history
+Delivered:
+- Domain reader logic: effective mode (RDR-01), start page (RDR-19), adjacent chapter with skip-read, skip-filtered and scanlator dedupe (RDR-17), transition info (RDR-14), preload order (RDR-08), tap zones, tile geometry, and history day groups (HIS-01).
+- `ProgressTracker`: 500 ms debounced `lastPageRead`, an immediate flush on pause and leave, read on the last page with progress reset (RDR-11/12), history upsert and foreground-only duration (RDR-13), incognito, and delete-after-read selection (`last`/`secondLast`; the deletion itself is wired in M4).
+- `ReaderController`: page list from the download first, else the source (RDR-07); in-place chapter switching (RDR-15); background next-chapter preload with an error and retry on the transition page (RDR-16); a per-instance page-image cache.
+- `PageImagePipeline`: plain and tiled images load from the request with the source's headers; XOR- and AES-encoded images are fetched, decoded, type-sniffed (RDR-10) and shown as data URIs (PLG-24).
+- Reader screen:
+  - paged LTR/RTL/vertical and webtoon (with and without gaps);
+  - tap zones with the on-open overlay, page-number indicator, and overlay (bookmark, settings, page slider, chapter buttons, incognito badge);
+  - reader settings sheet (per-series mode plus *Reset to default*, live display settings);
+  - keep-screen-on (`expo-keep-awake`) and fullscreen status bar.
+- History tab: one row per series, day headers, search, paging by 50, *Resume* (HIS-02), remove entry or series, clear all, and the incognito empty state. The library has a *Continue reading* button (RDR-20, `library.continueButton`).
+
+Deviations and gaps:
+- **No native page view.** The reader is built on JS `FlatList` pagers rather than the native `rnyomi-pageview` component described in 02-architecture. Smoothness budgets (NFR-04/06) are unmeasured.
+- **RDR-05 zoom is not implemented.** Pinch and double-tap zoom need a gesture/zoom view (`react-native-gesture-handler` and Reanimated). Scale types are approximated with `resizeMode`; *Fit width* and *Smart fit* on tall pages scroll vertically.
+- **Swiping past the last page** does not switch chapters. The transition page is reached by swiping, and the next chapter is opened by tapping a *next* zone or the *Read next chapter* button.
+- **Not implemented:**
+  - volume keys, `reader.orientation`, crop borders, dual-page split, brightness and colour filters, grayscale and invert;
+  - automatic background (falls back to black);
+  - *Share page*;
+  - animated images (React Native shows them as-is).
+- **Tiles:** spec 04 §4.6 did not define `order`. It is now defined (output position `i` takes scrambled tile `order[i]`, row-major). Descrambling is done with cropped image views, not by re-encoding, so PLG-24's "downloaded files contain the descrambled image" is left to M4.
+- **Image cache** is the platform image cache plus per-instance request memoisation. `reader.cacheSizeMb` is not enforced (ARC-04).
+- **Preloading** resolves page requests ahead. Bytes are fetched ahead only when the image view renders them (the window is ±2 items). `Image.prefetch` cannot send headers.

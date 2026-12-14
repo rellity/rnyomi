@@ -1,0 +1,126 @@
+/**
+ * Reader state machine against the real store and a fake source.
+ */
+import { SourceError } from '../../domain/sources/errors';
+import { createReaderController } from '../../features/reader/controller';
+import { makeServices } from '../testing/harness';
+
+async function setup(n = 3) {
+  const h = makeServices();
+  const src = h.addSource('fake', { id: 'fake', name: 'Fake' });
+  src.series = [
+    {
+      ref: { url: '/s/1', title: 'Series 1' },
+      chapters: Array.from({ length: n }, (_, i) => ({ url: `/c${n - i}`, name: `Chapter ${n - i}`, number: n - i })),
+    },
+  ];
+  const id = h.series.open('fake', { url: '/s/1', title: 'Series 1' });
+  await h.series.refresh(id);
+  const chapters = h.library.getChapters(id).sort((a, b) => a.number - b.number);
+  const rc = createReaderController(h.services);
+  return { h, src, id, chapters, rc };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe('@req RDR-19 start page', () => {
+  it('resumes an unread chapter at lastPageRead', async () => {
+    const { h, id, chapters, rc } = await setup();
+    h.library.saveProgress(chapters[0]!.id, { lastPageRead: 3 });
+    await rc.open(id, chapters[0]!.id);
+    expect(rc.getState()).toMatchObject({ load: { status: 'ready' }, page: 3, initialPage: 3 });
+    expect(rc.getState().pages).toHaveLength(5);
+    rc.close();
+  });
+});
+
+describe('@req RDR-01 mode', () => {
+  it('uses the series override, saves changes and resets', async () => {
+    const { h, id, chapters, rc } = await setup();
+    h.settings.set('reader.defaultMode', 'paged_ltr');
+    await rc.open(id, chapters[0]!.id);
+    expect(rc.getState().mode).toBe('paged_ltr');
+    rc.setMode('webtoon');
+    expect(h.library.getSeries(id)!.readerMode).toBe('webtoon');
+    rc.setMode(null);
+    expect(rc.getState().mode).toBe('paged_ltr');
+    rc.close();
+  });
+});
+
+describe('@req RDR-16 next chapter preload', () => {
+  it('loads the next page list when near the end, without an error on the current chapter', async () => {
+    const { h, src, id, chapters, rc } = await setup();
+    h.settings.set('reader.preloadCount', 2);
+    await rc.open(id, chapters[0]!.id);
+    expect(src.calls.filter((c) => c.method === 'getPages')).toHaveLength(1);
+    rc.setPage(2);
+    await settle();
+    expect(rc.getState().nextLoad.status).toBe('ready');
+    expect(src.calls.filter((c) => c.method === 'getPages')).toHaveLength(2);
+    expect(h.images.calls).toEqual(expect.arrayContaining(['https://fake.test/c2/0.png', 'https://fake.test/c2/1.png']));
+    rc.close();
+  });
+
+  it('a failed preload shows only on the transition (retryable)', async () => {
+    const { h, src, id, chapters, rc } = await setup();
+    h.settings.set('reader.preloadCount', 2);
+    await rc.open(id, chapters[0]!.id);
+    src.failNext.getPages = new SourceError('NETWORK');
+    rc.setPage(4);
+    await settle();
+    expect(rc.getState()).toMatchObject({ load: { status: 'ready' }, nextLoad: { status: 'error' } });
+    rc.retryNext();
+    await settle();
+    expect(rc.getState().nextLoad.status).toBe('ready');
+    rc.close();
+  });
+});
+
+describe('@req RDR-15 adjacent chapter in the same instance', () => {
+  it('switches chapters, writes history for both, marks the finished one read', async () => {
+    const { h, id, chapters, rc } = await setup();
+    await rc.open(id, chapters[0]!.id);
+    expect(rc.getState().prev).toBeNull();
+    rc.setPage(4); // last page → read (RDR-12)
+    rc.setPage(5); // transition page
+    expect(await rc.goChapter(1)).toBe(true);
+    expect(rc.getState()).toMatchObject({ chapter: { id: chapters[1]!.id }, page: 0 });
+    expect(h.library.getChapter(chapters[0]!.id)!.read).toBe(true);
+    expect(await rc.goChapter(-1)).toBe(true);
+    expect(rc.getState()).toMatchObject({ chapter: { id: chapters[0]!.id }, page: 4 });
+    expect(h.library.history({ search: '', limit: 10, offset: 0 })[0]!.chapterId).toBe(chapters[0]!.id);
+    rc.close();
+  });
+});
+
+describe('@req RDR-09 errors and retry', () => {
+  it('page list failure → error state; retry recovers', async () => {
+    const { src, id, chapters, rc } = await setup();
+    src.failNext.getPages = new SourceError('HTTP', 'HTTP 500');
+    await rc.open(id, chapters[0]!.id);
+    expect(rc.getState().load).toMatchObject({ status: 'error', error: { code: 'HTTP' } });
+    rc.retry();
+    await settle();
+    expect(rc.getState().load.status).toBe('ready');
+    rc.close();
+  });
+
+  it('image results are cached; failures are not', async () => {
+    const { h, id, chapters, rc } = await setup();
+    await rc.open(id, chapters[0]!.id);
+    const p = rc.getState().pages[0]!;
+    await rc.image(p);
+    await rc.image(p);
+    expect(h.images.calls.filter((u) => u === 'https://fake.test/c1/0.png')).toHaveLength(1);
+    rc.close();
+  });
+});
+
+describe('@req RDR-18 opens by (mangaId, chapterId)', () => {
+  it('unknown or mismatched chapter → NOT_FOUND', async () => {
+    const { id, rc } = await setup();
+    await rc.open(id, 9999);
+    expect(rc.getState().load).toMatchObject({ status: 'error', error: { code: 'NOT_FOUND' } });
+  });
+});

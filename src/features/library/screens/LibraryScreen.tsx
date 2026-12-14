@@ -8,6 +8,7 @@ import { CoverCard, ProgressBar, SearchBar, Snackbar, type SnackbarMessage } fro
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
 import type { TabScreenProps } from '../../shared/navigation';
+import { useResumeChapter } from '../../shared/resume';
 import { useServices, useSetting, useStoreVersion } from '../../shared/services';
 import { LibrarySheet } from '../components/LibrarySheet';
 
@@ -22,6 +23,8 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
   const [badges] = useSetting('library.badges');
   const [showCount] = useSetting('library.showCount');
   const [colsPortrait] = useSetting('library.columnsPortrait');
+  const [continueButton] = useSetting('library.continueButton');
+  const resumeChapter = useResumeChapter();
   const [search, setSearch] = useState(route.params?.search ?? '');
   const [debounced, setDebounced] = useState(search);
   const [searching, setSearching] = useState(!!route.params?.search);
@@ -112,6 +115,12 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
   const cell = Math.floor((width - spacing.sm * 2) / cols);
   const open = (i: LibraryItem) =>
     selected.size ? toggle(i) : navigation.navigate('SeriesDetails', { mangaId: i.id, fromLibrary: true });
+  // RDR-20: opens the chapter DET-05 picks.
+  const continueReading = (i: LibraryItem) => {
+    const c = resumeChapter(i.id);
+    if (c) navigation.navigate('Reader', { mangaId: i.id, chapterId: c.id });
+    else setSnack({ text: t('library.continueNone') });
+  };
   const toggle = (i: LibraryItem) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -174,6 +183,11 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
                   subtitle={[item.sourceName, item.unreadCount ? t('library.unread', { count: item.unreadCount }) : null].filter(Boolean).join(' · ')}
                   onPress={() => open(item)}
                   onLongPress={() => toggle(item)}
+                  trailing={
+                    continueButton && item.unreadCount > 0 && !selected.size ? (
+                      <TextButton testID={`lib-continue-${item.id}`} label={t('library.continue')} onPress={() => continueReading(item)} />
+                    ) : undefined
+                  }
                 />
               );
             }
@@ -185,6 +199,11 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
                 coverUrl={item.coverUrl}
                 badges={b}
                 selected={selected.has(item.id)}
+                action={
+                  continueButton && item.unreadCount > 0 && !selected.size
+                    ? { label: t('library.continue'), onPress: () => continueReading(item), testID: `lib-continue-${item.id}` }
+                    : undefined
+                }
                 onPress={() => open(item)}
                 onLongPress={() => toggle(item)}
               />

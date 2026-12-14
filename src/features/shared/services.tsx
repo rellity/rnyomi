@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useState, useSyncExt
 import type { LibraryRefresher } from '../../domain/library/LibraryRefresher';
 import type { SeriesService } from '../../domain/library/SeriesService';
 import type { LibraryRepository } from '../../domain/library/types';
+import type { ProgressTracker } from '../../domain/reader/ProgressTracker';
+import type { ChapterLoader } from '../../domain/reader/pages';
 import type { PluginService } from '../../domain/plugins/types';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
@@ -20,6 +22,11 @@ export interface Services {
   library: LibraryRepository;
   series: SeriesService;
   refresher: LibraryRefresher;
+  reader: {
+    loader: ChapterLoader;
+    /** A progress tracker for one reader instance (RDR-11..13). */
+    tracker: () => ProgressTracker;
+  };
 }
 
 const ServicesContext = createContext<Services | null>(null);

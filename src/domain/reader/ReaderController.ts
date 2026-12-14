@@ -1,0 +1,243 @@
+/**
+ * State for one reader instance (RDR-07..19). The screen renders `getState()`
+ * and reports page changes; chapter switching, progress, preloading and the
+ * page-image cache live here so they can be tested without a device.
+ */
+import type { Chapter, ChapterFilter, LibraryRepository, Series } from '../library/types';
+import { SourceError, toSourceError } from '../sources/errors';
+import type { ReaderMode } from '../settings/registry';
+import type { ChapterLoader, PageImage, ReaderPage } from './pages';
+import type { ProgressTracker } from './ProgressTracker';
+import { adjacentChapter, effectiveMode, preloadOrder, startPage } from './rules';
+
+export interface ReaderSettings {
+  defaultMode: () => ReaderMode;
+  preloadCount: () => number;
+  skipRead: () => boolean;
+  skipFiltered: () => boolean;
+  defaultFilter: () => ChapterFilter;
+}
+
+export interface ReaderControllerOptions {
+  library: LibraryRepository;
+  loader: ChapterLoader;
+  tracker: ProgressTracker;
+  settings: ReaderSettings;
+}
+
+type Load = { status: 'idle' | 'loading' | 'ready' } | { status: 'error'; error: SourceError };
+
+export interface ReaderState {
+  series: Series | null;
+  chapter: Chapter | null;
+  mode: ReaderMode;
+  /** Increments whenever a different chapter's pages are shown (the view resets its pager). */
+  generation: number;
+  load: Load;
+  pages: ReaderPage[];
+  /** Current position: -1 = previous-chapter transition, pages.length = next-chapter transition. */
+  page: number;
+  /** Where the view should start after a chapter (re)load. */
+  initialPage: number;
+  prev: Chapter | null;
+  next: Chapter | null;
+  /** RDR-16 background load of the next chapter. */
+  nextLoad: Load;
+}
+
+const initial: ReaderState = {
+  series: null,
+  chapter: null,
+  mode: 'paged_rtl',
+  generation: 0,
+  load: { status: 'idle' },
+  pages: [],
+  page: 0,
+  initialPage: 0,
+  prev: null,
+  next: null,
+  nextLoad: { status: 'idle' },
+};
+
+export class ReaderController {
+  private state: ReaderState = initial;
+  private listeners = new Set<() => void>();
+  private abort = new AbortController();
+  private pageLists = new Map<number, Promise<ReaderPage[]>>();
+  private images = new Map<string, Promise<PageImage>>();
+  private closed = false;
+
+  constructor(private readonly o: ReaderControllerOptions) {}
+
+  subscribe = (l: () => void): (() => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+
+  getState = (): ReaderState => this.state;
+
+  private set(patch: Partial<ReaderState>): void {
+    if (this.closed) return;
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+
+  private chapters(): Chapter[] {
+    return this.state.series ? this.o.library.getChapters(this.state.series.id) : [];
+  }
+
+  private neighbours(chapter: Chapter) {
+    const series = this.state.series!;
+    const opts = {
+      skipRead: this.o.settings.skipRead(),
+      skipFiltered: this.o.settings.skipFiltered(),
+      filter: series.chapterFilter ?? this.o.settings.defaultFilter(),
+    };
+    const list = this.chapters();
+    return { prev: adjacentChapter(list, chapter.id, -1, opts), next: adjacentChapter(list, chapter.id, 1, opts) };
+  }
+
+  /** RDR-18: open with (mangaId, chapterId). */
+  async open(mangaId: number, chapterId: number, at: 'resume' | 'first' | 'last' | number = 'resume'): Promise<void> {
+    const series = this.o.library.getSeries(mangaId);
+    const chapter = this.o.library.getChapter(chapterId);
+    if (!series || !chapter || chapter.mangaId !== mangaId) {
+      this.set({ load: { status: 'error', error: new SourceError('NOT_FOUND', `chapter ${chapterId}`) } });
+      return;
+    }
+    this.set({ series, mode: effectiveMode(series.readerMode, this.o.settings.defaultMode()) });
+    await this.show(chapter, at);
+  }
+
+  private async show(chapter: Chapter, at: 'resume' | 'first' | 'last' | number): Promise<void> {
+    this.o.tracker.end(); // RDR-12 deletion happens only once the user has moved on
+    const { prev, next } = this.neighbours(chapter);
+    this.set({
+      chapter,
+      prev,
+      next,
+      pages: [],
+      load: { status: 'loading' },
+      nextLoad: { status: 'idle' },
+      generation: this.state.generation + 1,
+    });
+    try {
+      const pages = await this.pageList(chapter);
+      if (this.state.chapter?.id !== chapter.id) return;
+      const first =
+        at === 'resume' ? startPage(chapter, pages.length) : at === 'first' ? 0 : at === 'last' ? pages.length - 1 : Math.min(Math.max(0, at), pages.length - 1);
+      this.o.tracker.begin(chapter, pages.length);
+      this.set({ pages, load: { status: 'ready' }, page: first, initialPage: first, generation: this.state.generation + 1 });
+      this.afterPageChange();
+    } catch (e) {
+      this.pageLists.delete(chapter.id);
+      if (this.state.chapter?.id === chapter.id) this.set({ load: { status: 'error', error: toSourceError(e) } });
+    }
+  }
+
+  private pageList(chapter: Chapter): Promise<ReaderPage[]> {
+    let p = this.pageLists.get(chapter.id);
+    if (!p) {
+      p = this.o.loader.pages(this.state.series!, chapter, this.abort.signal);
+      this.pageLists.set(chapter.id, p);
+    }
+    return p;
+  }
+
+  retry(): void {
+    if (this.state.chapter) void this.show(this.state.chapter, 'resume');
+  }
+
+  /** The view reports the current position (see ReaderState.page). */
+  setPage(page: number): void {
+    if (page === this.state.page || this.state.load.status !== 'ready') return;
+    this.set({ page });
+    this.afterPageChange();
+  }
+
+  private afterPageChange(): void {
+    const { page, pages, chapter } = this.state;
+    if (!chapter) return;
+    if (page >= 0 && page < pages.length) this.o.tracker.page(page, pages.length);
+    const n = this.o.settings.preloadCount();
+    for (const i of preloadOrder(Math.max(0, Math.min(page, pages.length - 1)), pages.length, n)) void this.image(pages[i]!).catch(() => {});
+    if (page >= pages.length - 1 - n) this.preloadNext();
+  }
+
+  /** RDR-16: resolve the next chapter's page list and first images in the background. */
+  private preloadNext(): void {
+    const next = this.state.next;
+    if (!next || this.state.nextLoad.status === 'loading' || this.state.nextLoad.status === 'ready') return;
+    this.set({ nextLoad: { status: 'loading' } });
+    const forChapter = this.state.chapter?.id;
+    this.pageList(next).then(
+      (pages) => {
+        if (this.state.chapter?.id !== forChapter) return;
+        this.set({ nextLoad: { status: 'ready' } });
+        pages.slice(0, this.o.settings.preloadCount()).forEach((p) => void this.image(p).catch(() => {}));
+      },
+      (e: unknown) => {
+        this.pageLists.delete(next.id);
+        if (this.state.chapter?.id === forChapter) this.set({ nextLoad: { status: 'error', error: toSourceError(e) } });
+      },
+    );
+  }
+
+  retryNext(): void {
+    this.set({ nextLoad: { status: 'idle' } });
+    this.preloadNext();
+  }
+
+  /** RDR-15: switch to the adjacent chapter in place. */
+  async goChapter(dir: 1 | -1): Promise<boolean> {
+    const target = dir === 1 ? this.state.next : this.state.prev;
+    if (!target) return false;
+    const fresh = this.o.library.getChapter(target.id) ?? target;
+    await this.show(fresh, dir === 1 ? 'first' : 'last');
+    return true;
+  }
+
+  /** Page image, cached per page for this reader instance; failures are not cached (RDR-09 retry). */
+  image(page: ReaderPage): Promise<PageImage> {
+    const sourceId = this.state.series?.sourceId ?? '';
+    const key = page.kind === 'local' ? `local:${page.image.uri}` : `${sourceId}:${page.info.imageUrl ?? page.info.pageUrl ?? ''}:${page.index}`;
+    let p = this.images.get(key);
+    if (!p) {
+      p = this.o.loader.image(sourceId, page, this.abort.signal);
+      this.images.set(key, p);
+      p.catch(() => this.images.delete(key));
+    }
+    return p;
+  }
+
+  /** RDR-01: save the per-series mode (null = reset to default). */
+  setMode(mode: ReaderMode | null): void {
+    const s = this.state.series;
+    if (!s) return;
+    this.o.library.setReaderMode(s.id, mode);
+    this.set({ mode: mode ?? this.o.settings.defaultMode(), series: { ...s, readerMode: mode } });
+  }
+
+  setBookmark(bookmark: boolean): void {
+    const c = this.state.chapter;
+    if (!c) return;
+    this.o.library.setBookmark([c.id], bookmark);
+    this.set({ chapter: { ...c, bookmark } });
+  }
+
+  pause(): void {
+    this.o.tracker.pause();
+  }
+
+  resume(): void {
+    this.o.tracker.resume();
+  }
+
+  /** Leaving the reader: write progress (RDR-11) and stop work. */
+  close(): void {
+    this.o.tracker.end();
+    this.abort.abort();
+    this.closed = true;
+    this.listeners.clear();
+  }
+}

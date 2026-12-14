@@ -240,6 +240,7 @@ type ImageTransform =
   | { type: "xor"; key: string /* base64 */ }                             // byte-wise XOR of encoded file
   | { type: "aes"; mode: "cbc"|"ctr"; key: string; iv: string };          // decrypt encoded file (base64 key/iv)
 ```
+- For `tiles`, the image is a `cols × rows` grid in row-major order, and output position `i` takes the scrambled tile at index `order[i]`. If `order` has the wrong length, or has repeated or out-of-range entries, it is treated as the identity.
 - **PLG-24** Transforms are applied before the image is cached or saved. Downloaded files contain the **descrambled** image.
 
 ---
