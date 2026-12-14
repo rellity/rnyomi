@@ -21,8 +21,10 @@ jobs:
         run: npm run typecheck
       - name: Unit and component tests
         run: npm test -- --ci
-      - name: Clean-room denylist (NFR-24)
-        run: npm run check:denylist
+      - name: Provenance (NFR-24)
+        run: npm run check:provenance
+      - name: Release version matches app.json
+        run: node tools/release-version.mjs
       - name: Requirement traceability
         run: npm run check:trace
       - name: Android native project generates

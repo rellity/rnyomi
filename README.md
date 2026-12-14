@@ -26,6 +26,15 @@ An Android manga reader built in React Native. It follows the spec in [`docs/spe
 
 Use `npx expo install <pkg>` to add Expo-compatible packages. Without access to `api.expo.dev`, prefix it with `EXPO_OFFLINE=1`.
 
+## Releases
+
+`.github/workflows/release.yml` builds the release APK and publishes it on the repository's GitHub releases page whenever a `v<version>` tag is pushed. The app's *Check for updates* (More → About, SET-05) reads those releases.
+
+1. Bump `version` in `app.json` (and `package.json`), and set `android.versionCode` to `major*10000 + minor*100 + patch`. `node tools/release-version.mjs` checks this.
+2. Commit, then `git tag v<version> && git push origin v<version>`.
+
+The APK is signed with the Expo template key that prebuild writes, and the workflow refuses any other certificate, so each release installs over the one before.
+
 ## Layout
 
 ```

@@ -1,0 +1,117 @@
+name: release
+# Builds the release APK and publishes it as a GitHub release when a version tag is pushed:
+#   bump expo.version and expo.android.versionCode in app.json (see tools/release-version.mjs),
+#   commit, then `git tag v<version> && git push origin v<version>`.
+# The app's "Check for updates" (SET-05) reads these releases.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # The APK is signed with the Expo template key that prebuild writes; every release must
+      # carry this certificate or it won't install over the previous one.
+      EXPECTED_CERT_SHA256: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # The last one listed becomes JAVA_HOME; both are offered to Gradle toolchains.
+          java-version: |
+            21
+            17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - name: Tag matches app.json
+        id: version
+        run: echo "version=$(node tools/release-version.mjs "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+
+      - name: Checks
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test -- --ci
+          npm run check:provenance
+          npm run check:trace
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          EXPO_OFFLINE: '1'
+
+      - name: Build the release APK
+        working-directory: android
+        env:
+          NODE_ENV: production
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64
+          -Porg.gradle.java.installations.auto-download=false
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify the signature and name the APK
+        id: apk
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          CERT=$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          if [ "$CERT" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK signed with $CERT, expected $EXPECTED_CERT_SHA256"
+            exit 1
+          fi
+          OUT="rnyomi-${{ steps.version.outputs.version }}.apk"
+          cp "$APK" "$OUT"
+          sha256sum "$OUT" > "$OUT.sha256"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          ls -l "$OUT"
+
+      - name: Release notes
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          {
+            if [ -n "$PREV" ]; then
+              echo "## Changes since $PREV"
+              echo
+              git log --no-merges --pretty='- %s' "$PREV..$GITHUB_REF_NAME" | grep -E '^- (feat|fix|perf)' || echo "- Maintenance only"
+            else
+              echo "First release built by CI."
+            fi
+            echo
+            echo "Install \`${{ steps.apk.outputs.file }}\` (arm64). It updates an existing rnyomi install in place."
+          } > notes.md
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE="${{ steps.apk.outputs.file }}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" \
+              --title "rnyomi ${{ steps.version.outputs.version }}" --notes-file notes.md --verify-tag
+          fi
