@@ -4,7 +4,7 @@ import type { WorkNoticeState, WorkPort } from '../../domain/work/BackgroundWork
 import { rnyomiNative } from './RnyomiNative';
 
 /**
- * WorkPort over the native foreground service. Without the native module
+ * WorkPort over the native user-initiated job (Android 14+) or foreground service. Without the native module
  * (tests, Expo Go) start() returns false and work runs only while the app is open.
  */
 export class NativeWorkPort implements WorkPort {
@@ -26,6 +26,10 @@ export class NativeWorkPort implements WorkPort {
 
   stop(): void {
     rnyomiNative()?.stopWork();
+  }
+
+  notice(n: WorkNoticeState | null): void {
+    rnyomiNative()?.noticeWork(n);
   }
 
   onAction(fn: (id: string) => void): () => void {

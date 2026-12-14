@@ -4,7 +4,7 @@ import { nextUnread } from '../automation';
 let id = 1;
 const ch = (number: number, o: Partial<Chapter> = {}): Chapter => ({
   id: id++, mangaId: 1, url: `/${number}`, name: `${number}`, number, volume: -1, scanlator: null, uploadDate: 0, sourceOrder: 100 - number,
-  read: false, bookmark: false, lastPageRead: 0, pageCount: 0, dateFetched: 0, removedAt: 0, downloaded: false, ...o,
+  read: false, bookmark: false, lastPageRead: 0, pageCount: 0, dateFetched: 0, removedAt: 0, downloaded: false, readDurationMs: 0, ...o,
 });
 
 describe('next N unread (auto download, download ahead)', () => {

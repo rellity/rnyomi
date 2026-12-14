@@ -21,6 +21,8 @@ export interface Series {
   chapterFilter: ChapterFilter | null;
   /** RDR-01 per-series override; null = use the default. */
   readerMode: string | null;
+  /** HIS-05: total foreground reading time in this series. */
+  readDurationMs: number;
 }
 
 export interface Chapter {
@@ -40,6 +42,8 @@ export interface Chapter {
   dateFetched: number;
   removedAt: number;
   downloaded: boolean;
+  /** HIS-05: reading time recorded for this chapter (0 once its history entry is removed). */
+  readDurationMs: number;
 }
 
 export type ChapterSort = { by: 'source' | 'number' | 'date'; desc: boolean };
@@ -98,6 +102,8 @@ export interface HistoryEntry {
   chapterRead: boolean;
   chapterDownloaded: boolean;
   lastReadAt: number;
+  /** HIS-05: total reading time in the series. */
+  readDurationMs: number;
 }
 
 export interface HistoryQuery {
@@ -145,6 +151,7 @@ export interface LibraryRepository {
   /** RDR-13: upsert the history row with lastReadAt = at. */
   touchHistory(chapterId: number, at: number): void;
   addReadDuration(chapterId: number, ms: number): void;
+  totalReadMs(): number;
   history(q: HistoryQuery): HistoryEntry[];
   /** HIS-03: never touches read flags or progress. */
   removeHistory(chapterIds: number[]): void;

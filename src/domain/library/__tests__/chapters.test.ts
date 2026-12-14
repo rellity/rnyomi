@@ -5,7 +5,7 @@ let nextId = 1;
 function ch(over: Partial<Chapter>): Chapter {
   return {
     id: nextId++, mangaId: 1, url: `/c${nextId}`, name: 'c', number: -1, volume: -1, scanlator: null, uploadDate: 0,
-    sourceOrder: 0, read: false, bookmark: false, lastPageRead: 0, pageCount: 0, dateFetched: 0, removedAt: 0, downloaded: false,
+    sourceOrder: 0, read: false, bookmark: false, lastPageRead: 0, pageCount: 0, dateFetched: 0, removedAt: 0, downloaded: false, readDurationMs: 0,
     ...over,
   };
 }

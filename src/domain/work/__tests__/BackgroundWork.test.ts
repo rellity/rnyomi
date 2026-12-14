@@ -5,7 +5,7 @@ import type { DownloadRow, DownloaderStatus } from '../../downloads/types';
 import type { RefresherState } from '../../library/LibraryRefresher';
 import { BackgroundWork, type WorkNoticeState, type WorkPort } from '../BackgroundWork';
 
-function harness(opts: { startOk?: boolean } = {}) {
+function harness(opts: { startOk?: boolean; visible?: boolean } = {}) {
   let status: DownloaderStatus = { running: false, paused: false, waiting: null, active: [], lastError: null };
   let rows: Partial<DownloadRow>[] = [];
   let refresh: RefresherState = { status: 'idle', last: null };
@@ -19,10 +19,13 @@ function harness(opts: { startOk?: boolean } = {}) {
     start: (n) => (calls.push('start'), notices.push(n), opts.startOk ?? true),
     update: (n) => (calls.push('update'), void notices.push(n)),
     stop: () => void calls.push('stop'),
+    notice: (n) => void calls.push(n ? `notice ${n.title}` : 'notice cleared'),
     onAction: (fn) => ((action = fn), () => undefined),
   };
   const ops: string[] = [];
   let now = 0;
+  let visible = opts.visible ?? false;
+  let onVisible: (v: boolean) => void = () => undefined;
   const timers: (() => void)[] = [];
   const work = new BackgroundWork({
     port,
@@ -35,7 +38,10 @@ function harness(opts: { startOk?: boolean } = {}) {
       waiting: (w) => `wait ${w}`,
       pause: 'Pause',
       cancel: 'Cancel',
+      stoppedTitle: 'Paused',
+      stoppedText: 'Open to continue',
     }),
+    app: { visible: () => visible, subscribe: (fn) => ((onVisible = fn), () => undefined) },
     throttleMs: 1000,
     now: () => now,
     setTimer: (fn) => timers.push(fn),
@@ -48,6 +54,7 @@ function harness(opts: { startOk?: boolean } = {}) {
     setRefresh: (r: RefresherState) => ((refresh = r), fire('r')),
     tick: (ms: number) => (now += ms),
     action: (id: string) => action(id),
+    show: (v: boolean) => ((visible = v), onVisible(v)),
   };
 }
 
@@ -94,11 +101,67 @@ describe('@req DL-02 downloads hold a foreground service', () => {
     expect(h.notices[0]).toMatchObject({ text: 'wait network' });
   });
 
-  it('when the OS refuses the service, retries on the next change', () => {
+  it('when the OS refuses in the background, waits for the app to be opened instead of retrying on every change', () => {
     const h = harness({ startOk: false });
     h.setRows([row({ state: 'queued' })]);
     h.setRows([row({ state: 'queued' }), row({ state: 'queued' })]);
+    expect(h.calls).toEqual(['start']);
+    h.show(true);
     expect(h.calls).toEqual(['start', 'start']);
+  });
+
+  it('when refused while visible, retries on the next change', () => {
+    const h = harness({ startOk: false, visible: true });
+    h.setRows([row({ state: 'queued' })]);
+    h.setRows([row({ state: 'queued' }), row({ state: 'queued' })]);
+    expect(h.calls).toEqual(['start', 'start']);
+  });
+});
+
+describe('@req DL-02 the platform ending background work (Android 15 daily limit, task manager)', () => {
+  it('timeout: pauses downloads, leaves a notice, and resumes when the app is opened', async () => {
+    const h = harness();
+    h.setRows([row({ state: 'downloading', pagesTotal: 4 })]);
+    h.setStatus({ running: true });
+    const idle = h.work.untilIdle();
+    h.action('timeout');
+    await idle;
+    expect(h.ops).toEqual(['pause']);
+    expect(h.calls).toEqual(['start', 'notice Paused']);
+    h.setStatus({ paused: true, running: false });
+    h.setStatus({ paused: false }); // e.g. the downloader re-pumps: still blocked while in the background
+    expect(h.calls.filter((c) => c === 'start')).toHaveLength(1);
+    h.show(true);
+    expect(h.ops).toEqual(['pause', 'resume']);
+    expect(h.calls.slice(-2)).toEqual(['notice cleared', 'start']);
+  });
+
+  it('a queue the user had paused stays paused, with no notice', () => {
+    const h = harness();
+    h.setRefresh({ status: 'running', progress: { done: 0, total: 3, current: null } });
+    h.setStatus({ paused: true });
+    h.action('timeout');
+    expect(h.ops).toEqual([]);
+    expect(h.calls).toEqual(['start']);
+    h.show(true);
+    expect(h.ops).toEqual([]);
+  });
+
+  it('userStop from the task manager also cancels a refresh', () => {
+    const h = harness();
+    h.setRows([row({ state: 'queued' })]);
+    h.setRefresh({ status: 'running', progress: { done: 0, total: 3, current: null } });
+    h.action('userStop');
+    expect(h.ops).toEqual(['pause', 'cancelRefresh']);
+  });
+
+  it('jobStopped (connectivity lost) keeps holding: the system restarts the job', () => {
+    const h = harness();
+    h.setRows([row({ state: 'queued' })]);
+    h.action('jobStopped');
+    h.tick(2000);
+    h.setRows([row({ state: 'queued' }), row({ state: 'queued' })]);
+    expect(h.calls).toEqual(['start', 'update']);
   });
 });
 

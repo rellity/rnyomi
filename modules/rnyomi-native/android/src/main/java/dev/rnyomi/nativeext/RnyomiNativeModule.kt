@@ -35,17 +35,18 @@ class RnyomiNativeModule : Module() {
     // ---- background work (DL-02, LIB-09) ----
     Function("startWork") { state: Map<String, Any?> ->
       try {
-        WorkService.start(context, toState(state))
+        Work.start(context, toState(state))
         true
       } catch (_: Exception) {
         // e.g. ForegroundServiceStartNotAllowedException when started from the background.
         false
       }
     }
-    Function("updateWork") { state: Map<String, Any?> -> WorkService.update(context, toState(state)) }
-    Function("stopWork") { WorkService.stop(context) }
-    Function("isWorkRunning") { WorkService.running }
-    Function("setWorkChannelName") { name: String -> WorkService.channelName = name }
+    Function("updateWork") { state: Map<String, Any?> -> Work.update(context, toState(state)) }
+    Function("noticeWork") { state: Map<String, Any?>? -> WorkNotifications.notice(context, state?.let { toState(it) }) }
+    Function("stopWork") { Work.stop(context) }
+    Function("isWorkRunning") { Work.running }
+    Function("setWorkChannelName") { name: String -> WorkNotifications.channelName = name }
 
     // ---- reader ----
     Function("setVolumeKeysEnabled") { enabled: Boolean -> Bridge.volumeKeysEnabled = enabled }
@@ -65,14 +66,14 @@ class RnyomiNativeModule : Module() {
     OnNewIntent { intent -> linkFrom(intent)?.let { emit("onShare", mapOf("url" to it)) } }
   }
 
-  private fun toState(m: Map<String, Any?>): WorkService.State {
+  private fun toState(m: Map<String, Any?>): WorkNotifications.State {
     fun num(k: String) = (m[k] as? Number)?.toInt() ?: 0
     @Suppress("UNCHECKED_CAST")
     val actions = (m["actions"] as? List<Map<String, Any?>>).orEmpty().mapNotNull { a ->
       val id = a["id"] as? String ?: return@mapNotNull null
-      WorkService.Action(id, a["label"] as? String ?: id)
+      WorkNotifications.Action(id, a["label"] as? String ?: id)
     }
-    return WorkService.State(
+    return WorkNotifications.State(
       title = m["title"] as? String ?: "",
       text = m["text"] as? String ?: "",
       progress = num("progress"),

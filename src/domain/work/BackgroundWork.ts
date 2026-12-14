@@ -1,8 +1,15 @@
 /**
  * DL-02 / LIB-09: keeps downloads and library refresh alive in the background.
- * Watches the downloader and the refresher; while either has work it holds the
- * platform's background-work slot (an Android foreground service with a
- * progress notification) and releases it when both are idle.
+ * Watches the downloader and the refresher. While either has work, it holds the
+ * platform's background-work slot and releases it when both are idle. On
+ * Android 14+ the slot is a user-initiated data transfer job, which has no daily
+ * budget. Otherwise it is a dataSync foreground service. Either way there is a
+ * progress notification.
+ *
+ * When the platform ends the slot early, work pauses and a notice asks the user
+ * to open the app. Opening it resumes the work and takes the slot again. Two
+ * cases end the slot early: Android 15's daily dataSync budget ('timeout') and
+ * the user stopping the app from the system task manager ('userStop').
  */
 import type { DownloadRepository, DownloaderStatus } from '../downloads/types';
 import type { RefresherState } from '../library/LibraryRefresher';
@@ -16,14 +23,28 @@ export interface WorkNoticeState {
   actions?: { id: WorkActionId; label: string }[];
 }
 
-export type WorkActionId = 'pause' | 'resume' | 'cancelRefresh' | 'timeout';
+/**
+ * Notification buttons, plus platform events:
+ * - `timeout`: the dataSync budget ran out (or the service was refused);
+ * - `userStop`: the user stopped the app from the system task manager;
+ * - `jobStopped`: the job lost its constraints and the system will restart it.
+ */
+export type WorkActionId = 'pause' | 'resume' | 'cancelRefresh' | 'timeout' | 'userStop' | 'jobStopped';
 
-/** Platform side: the foreground service. `start` returns false if the OS refused. */
+/** Platform side: the job or foreground service. `start` returns false if the OS refused. */
 export interface WorkPort {
   start(n: WorkNoticeState): boolean;
   update(n: WorkNoticeState): void;
   stop(): void;
+  /** A dismissible notice that outlives the slot (null removes it). */
+  notice(n: WorkNoticeState | null): void;
   onAction(fn: (id: string) => void): () => void;
+}
+
+/** Whether the app is on screen; the job and service can only be started from there. */
+export interface AppVisibility {
+  visible(): boolean;
+  subscribe(fn: (visible: boolean) => void): () => void;
 }
 
 export interface WorkTexts {
@@ -32,6 +53,9 @@ export interface WorkTexts {
   waiting(reason: 'storage' | 'network' | 'wifi'): string;
   pause: string;
   cancel: string;
+  /** Title and text of the notice shown when the platform stopped the work. */
+  stoppedTitle: string;
+  stoppedText: string;
 }
 
 interface Downloads {
@@ -53,6 +77,10 @@ export class BackgroundWork {
   private lastUpdate = 0;
   private pendingTimer: unknown = null;
   private unsub: (() => void)[] = [];
+  /** The platform refused or ended the slot: do not ask again until the app is opened. */
+  private blocked = false;
+  /** Downloads were paused by us (not the user) when the slot ended. */
+  private autoPaused = false;
 
   constructor(
     private readonly o: {
@@ -61,6 +89,7 @@ export class BackgroundWork {
       queue: Pick<DownloadRepository, 'queue' | 'subscribe'>;
       refresher: Refresher;
       texts: () => WorkTexts;
+      app?: AppVisibility;
       /** Minimum gap between notification updates. */
       throttleMs?: number;
       now?: () => number;
@@ -75,9 +104,11 @@ export class BackgroundWork {
         if (id === 'pause') o.downloads.pause();
         else if (id === 'resume') o.downloads.resume();
         else if (id === 'cancelRefresh') o.refresher.cancel();
-        else if (id === 'timeout') this.released();
+        else if (id === 'timeout' || id === 'userStop') this.stoppedByPlatform(id);
+        // 'jobStopped': the system reschedules the job by itself; keep holding.
       }),
     );
+    if (o.app) this.unsub.push(o.app.subscribe((v) => v && this.foreground()));
     this.evaluate();
   }
 
@@ -133,7 +164,10 @@ export class BackgroundWork {
   private evaluate(): void {
     if (this.busy()) {
       if (!this.holding) {
+        if (this.blocked) return;
         this.holding = this.o.port.start(this.notice());
+        // Refused (app not visible, or budget spent): retry when the app is opened, not on every change.
+        if (!this.holding && this.o.app && !this.o.app.visible()) this.blocked = true;
         this.lastUpdate = (this.o.now ?? Date.now)();
       } else this.scheduleUpdate();
     } else {
@@ -141,6 +175,36 @@ export class BackgroundWork {
       if (this.holding) this.o.port.stop();
       this.released();
     }
+  }
+
+  /**
+   * The platform ended the slot. Pause downloads so they do not stall halfway
+   * in a process that may be frozen, and leave a notice. Opening the app
+   * resumes them.
+   */
+  private stoppedByPlatform(id: 'timeout' | 'userStop'): void {
+    this.cancelTimer();
+    const s = this.o.downloads.getStatus();
+    if (!s.paused && this.busy()) {
+      this.o.downloads.pause();
+      this.autoPaused = true;
+    }
+    if (id === 'userStop') this.o.refresher.cancel();
+    this.blocked = true;
+    const t = this.o.texts();
+    if (this.autoPaused) this.o.port.notice({ title: t.stoppedTitle, text: t.stoppedText });
+    this.released();
+  }
+
+  /** The app came on screen: lift the block, resume what we paused and take the slot again. */
+  private foreground(): void {
+    this.blocked = false;
+    if (this.autoPaused) {
+      this.autoPaused = false;
+      this.o.port.notice(null);
+      this.o.downloads.resume();
+    }
+    this.evaluate();
   }
 
   private released(): void {

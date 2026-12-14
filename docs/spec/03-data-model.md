@@ -111,7 +111,7 @@ Constraints and indexes: `UNIQUE(mangaId, url)`, `INDEX(mangaId, removedAt)`, `I
 |---|---|---|
 | chapterId | INTEGER PK → chapter.id ON DELETE CASCADE | One row per chapter |
 | lastReadAt | INTEGER NOT NULL | |
-| readDurationMs | INTEGER NOT NULL DEFAULT 0 | Cumulative |
+| readDurationMs | INTEGER NOT NULL DEFAULT 0 | Cumulative for this chapter (HIS-05) |
 
 Index: `INDEX(lastReadAt DESC)`.
 
@@ -182,3 +182,8 @@ Download root: either app-specific external storage (default) or a user-picked S
 ```
 - **DAT-09** Path segments MUST be sanitised. Replace `/ \ : * ? " < > |` and control characters with `_`, trim dots and spaces, cap each segment at 120 UTF-8 bytes, and make chapter dirs unique by appending `_<chapterId>` when names collide. The `chapterDir` format is `<scanlator>_<chapterName>` when there is a scanlator, otherwise `<chapterName>`.
 - **DAT-10** Library covers MUST be copied into persistent `files/covers/` when a series is added to the library, so they still show offline after the image cache is evicted.
+
+### Reading-time totals (HIS-05, migration 5)
+- `manga.readDurationMs INTEGER NOT NULL DEFAULT 0`: lifetime reading time in the series. It is not reduced when history is removed.
+- `read_total (id INTEGER PRIMARY KEY CHECK (id = 1), ms INTEGER NOT NULL DEFAULT 0)`: a single row holding lifetime reading time across all series.
+- Both are backfilled from `history` when the migration runs, and `addReadDuration` updates history, series and total in one transaction.

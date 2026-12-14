@@ -13,6 +13,7 @@ import { radius, spacing } from '../../../ui/theme/tokens';
 import { describeError } from '../../shared/errors';
 import { ErrorState } from '../../shared/ErrorState';
 import type { RootScreenProps } from '../../shared/navigation';
+import { formatDuration } from '../../shared/formatDuration';
 import { useServices, useSetting, useStoreVersion } from '../../shared/services';
 import { ChapterSheet } from '../components/ChapterSheet';
 import { useSeriesDetails } from '../useSeriesDetails';
@@ -175,6 +176,11 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
               .filter(Boolean)
               .join(' · ')}
           </Text>
+          {series.readDurationMs > 0 ? (
+            <Text testID="details-read-time" variant="caption" muted>
+              {t('details.readFor', { time: formatDuration(t, series.readDurationMs) })}
+            </Text>
+          ) : null}
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
@@ -245,7 +251,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
               {display === 'number' && c.number >= 0 ? t('details.chapterN', { n: formatNumber(c.number) }) : c.name}
             </Text>
             <Text variant="caption" muted numberOfLines={1}>
-              {[c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : null, c.scanlator, !c.read && c.lastPageRead > 0 ? t('details.page', { n: c.lastPageRead + 1 }) : null, c.downloaded ? t('details.downloaded') : null, c.removedAt ? t('details.removedFromSource') : null]
+              {[c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : null, c.scanlator, !c.read && c.lastPageRead > 0 ? t('details.page', { n: c.lastPageRead + 1 }) : null, c.readDurationMs > 0 ? formatDuration(t, c.readDurationMs) : null, c.downloaded ? t('details.downloaded') : null, c.removedAt ? t('details.removedFromSource') : null]
                 .filter(Boolean)
                 .join(' · ')}
             </Text>

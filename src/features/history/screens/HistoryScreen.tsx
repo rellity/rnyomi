@@ -11,6 +11,7 @@ import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
 import type { TabScreenProps } from '../../shared/navigation';
 import { useResumeChapter } from '../../shared/resume';
+import { formatDuration } from '../../shared/formatDuration';
 import { useServices, useSetting, useStoreVersion } from '../../shared/services';
 
 const PAGE = 50;
@@ -40,6 +41,10 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
     void version;
     return library.history({ search: debounced, limit, offset: 0 });
   }, [library, version, debounced, limit]);
+  const totalMs = useMemo(() => {
+    void version;
+    return library.totalReadMs();
+  }, [library, version]);
 
   const [now] = useState(Date.now);
   const sections = useMemo(() => {
@@ -112,6 +117,11 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
   return (
     <Screen>
       {searching ? <SearchBar testID="history-search" value={search} onChangeText={setSearch} placeholder={t('history.searchPlaceholder')} autoFocus /> : null}
+      {totalMs > 0 ? (
+        <Text testID="history-total" variant="caption" muted style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm }}>
+          {t('history.total', { time: formatDuration(t, totalMs) })}
+        </Text>
+      ) : null}
       {rows.length === 0 ? (
         empty
       ) : (
@@ -144,6 +154,11 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
                   <Text variant="caption" muted>
                     {t('history.row', { chapter, time })}
                   </Text>
+                  {item.readDurationMs > 0 ? (
+                    <Text testID={`his-time-${item.mangaId}`} variant="caption" muted>
+                      {t('history.readFor', { time: formatDuration(t, item.readDurationMs) })}
+                    </Text>
+                  ) : null}
                   {item.sourceMissing ? <Tag label={t('history.sourceMissing')} /> : null}
                 </Pressable>
                 <TextButton testID={`his-remove-${item.mangaId}`} label={t('history.remove')} onPress={() => setRemoving(item)} />

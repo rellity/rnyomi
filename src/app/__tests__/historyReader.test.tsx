@@ -1,6 +1,7 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
+import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
 import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
 import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
@@ -97,6 +98,45 @@ describe('@req HIS-03 remove and clear', () => {
     expect(alert).toHaveBeenCalled();
     expect(screen.getByText(en['history.empty.title'])).toBeTruthy();
     expect(h.library.getChapter(c1!.id)!.read).toBe(true);
+  });
+});
+
+describe('@req HIS-05 reading time', () => {
+  it('shows time per series in history, the overall total, and per chapter and series on details; clearing history keeps totals', async () => {
+    const { h, ids, ch } = await setup();
+    const [a1, a2] = ch(ids[0]!);
+    const b1 = ch(ids[1]!)[0]!;
+    h.library.touchHistory(a1!.id, 1);
+    h.library.touchHistory(a2!.id, 2);
+    h.library.touchHistory(b1.id, 3);
+    h.library.addReadDuration(a1!.id, 50 * 60_000);
+    h.library.addReadDuration(a2!.id, 25 * 60_000);
+    h.library.addReadDuration(b1.id, 20_000);
+    await renderScreen(h, HistoryScreen, 'History', undefined);
+    expect(screen.getByTestId('history-total')).toHaveTextContent('Total reading time: 1 h 15 min');
+    expect(screen.getByTestId(`his-time-${ids[0]}`)).toHaveTextContent('Read for 1 h 15 min');
+    expect(screen.getByTestId(`his-time-${ids[1]}`)).toHaveTextContent('Read for < 1 min');
+
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
+    await act(() => pressHeader('his-clear'));
+    expect(alert).toHaveBeenCalled();
+    expect(screen.getByTestId('history-total')).toHaveTextContent(/1 h 15 min/);
+
+    await act(() => cleanup());
+    await renderScreen(h, SeriesDetailsScreen, 'SeriesDetails', { mangaId: ids[0]! });
+    await act(flush);
+    expect(screen.getByTestId('details-read-time')).toHaveTextContent('Read for 1 h 15 min');
+  });
+
+  it('per-chapter time shows on the chapter row while its history entry exists', async () => {
+    const { h, ids, ch } = await setup();
+    const c = ch(ids[0]!)[0]!;
+    h.library.touchHistory(c.id, 1);
+    h.library.addReadDuration(c.id, 12 * 60_000);
+    await renderScreen(h, SeriesDetailsScreen, 'SeriesDetails', { mangaId: ids[0]! });
+    await act(flush);
+    expect(screen.getByTestId('details-read-time')).toHaveTextContent('Read for 12 min');
+    expect(screen.getAllByText(/12 min/)).toHaveLength(2); // series total and the chapter row
   });
 });
 

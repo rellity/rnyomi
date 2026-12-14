@@ -25,6 +25,7 @@ A reverse-chronological list of recently read chapters, so the user can pick up 
 
 - **HIS-03** Removing history entries MUST NOT change `chapter.read`, `chapter.lastPageRead` or library membership.
 - **HIS-04** History rows MUST remain for series that are not in the library and for sources that are missing (DAT-02). For a missing source, the row shows a "Source missing" label, and *Resume* works only when the chapter is downloaded.
+- **HIS-05** Reading time (the foreground time recorded by RDR-13) is shown at three levels: each History row shows the series total, *Series details* shows the series total and each chapter's own time, and the History tab shows the lifetime total across all series. Totals are formatted as "< 1 min", "12 min" or "3 h 5 min". Series and lifetime totals are stored apart from history, so removing entries or clearing history does not reduce them. A chapter's own time goes with its history entry. Incognito reading adds no time.
 
 ## Data touched
 `history`, `chapter`, `manga` (read only).

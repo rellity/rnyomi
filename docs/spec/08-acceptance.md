@@ -148,6 +148,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | HIS-02 | *Resume* opens the right chapter for unread, read and no-next cases | U, E |
 | HIS-03 | Clearing history leaves read flags and progress intact | U |
 | HIS-04 | Rows remain for non-library and missing-source series; *Resume* only works when downloaded | U, C |
+| HIS-05 | Time shows per chapter, per series and overall; clearing history keeps series and overall totals | U, C |
 
 ## Local source
 | ID | Criterion | Levels |

@@ -15,6 +15,7 @@ import { SourcePageFetcher } from '../data/downloads/SourcePageFetcher';
 import { shareAsync } from 'expo-sharing';
 
 import { ExpoReaderDevice } from '../data/native/ExpoReaderDevice';
+import { appVisibility } from '../data/native/appVisibility';
 import { NativeWorkPort } from '../data/native/NativeWorkPort';
 import { rnyomiNative } from '../data/native/RnyomiNative';
 import { NativePageTools } from '../data/reader/PageTools';
@@ -135,13 +136,15 @@ export function createServices(db: Database): Services {
           downloads.enqueue(aheadToQueue(library, c, settings.get('downloads.downloadAhead'), (id) => downloadQueue.get(id) !== null)),
       }),
   };
-  // DL-02 / LIB-09: hold a foreground service while downloads or a refresh run.
+  // DL-02 / LIB-09: hold a user-initiated job (Android 14+) or a foreground service while downloads or a refresh run.
   const texts = (): WorkTexts => ({
     refreshing: (done, total) => i18n.t('work.refreshing', { done, total }),
     downloading: (count) => i18n.t('work.downloading', { count }),
     waiting: (reason) => i18n.t(`queue.waiting.${reason}`),
     pause: i18n.t('work.pause'),
     cancel: i18n.t('work.cancel'),
+    stoppedTitle: i18n.t('work.stopped.title'),
+    stoppedText: i18n.t('work.stopped.text'),
   });
   const work = new BackgroundWork({
     port: new NativeWorkPort(() => i18n.t('work.channel')),
@@ -149,6 +152,7 @@ export function createServices(db: Database): Services {
     queue: downloadQueue,
     refresher,
     texts,
+    app: appVisibility,
   });
   return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, device: new ExpoReaderDevice(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }

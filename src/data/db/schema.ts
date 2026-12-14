@@ -67,6 +67,8 @@ export const manga = sqliteTable('manga', {
   notes: text('notes'),
   lastOpenedAt: integer('lastOpenedAt').notNull().default(0),
   coverLocal: text('coverLocal'),
+  /** HIS-05 lifetime reading time in this series. */
+  readDurationMs: integer('readDurationMs').notNull().default(0),
 });
 
 export const chapter = sqliteTable('chapter', {
@@ -124,6 +126,12 @@ export const sourcePref = sqliteTable(
   (t) => [primaryKey({ columns: [t.sourceId, t.key] })],
 );
 
+/** HIS-05: single-row lifetime reading time across all series. */
+export const readTotal = sqliteTable('read_total', {
+  id: integer('id').primaryKey(),
+  ms: integer('ms').notNull().default(0),
+});
+
 export const setting = sqliteTable('setting', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
@@ -136,6 +144,7 @@ export const allTables = {
   manga,
   chapter,
   history,
+  read_total: readTotal,
   download,
   source_pref: sourcePref,
   setting,

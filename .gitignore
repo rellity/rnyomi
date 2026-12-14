@@ -45,3 +45,4 @@ coverage/
 
 # local native module build output
 modules/*/android/build/
+*.apk

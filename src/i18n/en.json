@@ -348,7 +348,7 @@
   "history.search": "Search",
   "history.clear": "Clear",
   "history.clearTitle": "Clear history?",
-  "history.clearMessage": "This removes every history entry. Read progress is kept.",
+  "history.clearMessage": "This removes every history entry. Read progress and total reading time are kept.",
   "history.today": "Today",
   "history.yesterday": "Yesterday",
   "history.resume": "Resume",
@@ -478,5 +478,13 @@
   "settings.folder.removeTitle": "Stop scanning this folder?",
   "settings.folder.remove": "Remove",
   "settings.folder.tapToRemove": "Tap to remove",
-  "settings.folder.moved": "Existing downloads stay in the old location and remain readable"
+  "settings.folder.moved": "Existing downloads stay in the old location and remain readable",
+  "work.stopped.title": "Downloads paused",
+  "work.stopped.text": "Android stopped background work. Open rnyomi to continue.",
+  "time.underMinute": "< 1 min",
+  "time.minutes": "{{m}} min",
+  "time.hoursMinutes": "{{h}} h {{m}} min",
+  "history.total": "Total reading time: {{time}}",
+  "history.readFor": "Read for {{time}}",
+  "details.readFor": "Read for {{time}}"
 }

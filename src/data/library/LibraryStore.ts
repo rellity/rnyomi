@@ -41,6 +41,7 @@ interface MangaRow {
   chapterSort: string | null;
   chapterFilter: string | null;
   readerMode: string | null;
+  readDurationMs: number;
 }
 
 interface ChapterRow {
@@ -60,6 +61,7 @@ interface ChapterRow {
   dateFetched: number;
   removedAt: number;
   downloaded: number;
+  readDurationMs: number;
 }
 
 const parseJson = <T>(s: string | null, fallback: T): T => {
@@ -89,6 +91,7 @@ const toSeries = (r: MangaRow): Series => ({
   chapterSort: parseJson<ChapterSort | null>(r.chapterSort, null),
   chapterFilter: parseJson<ChapterFilter | null>(r.chapterFilter, null),
   readerMode: r.readerMode,
+  readDurationMs: r.readDurationMs,
 });
 
 const toChapter = (r: ChapterRow): Chapter => ({
@@ -103,7 +106,8 @@ export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 
 const CHAPTER_COLS = `c.id, c.mangaId, c.url, c.name, c.number, c.volume, c.scanlator, c.uploadDate, c.sourceOrder,
   c.read, c.bookmark, c.lastPageRead, c.pageCount, c.dateFetched, c.removedAt,
-  (COALESCE(d.state = 'done', 0) OR EXISTS (SELECT 1 FROM manga lm WHERE lm.id = c.mangaId AND lm.sourceId = 'local')) AS downloaded`;
+  (COALESCE(d.state = 'done', 0) OR EXISTS (SELECT 1 FROM manga lm WHERE lm.id = c.mangaId AND lm.sourceId = 'local')) AS downloaded,
+  COALESCE((SELECT h.readDurationMs FROM history h WHERE h.chapterId = c.id), 0) AS readDurationMs`;
 
 export class LibraryStore implements LibraryRepository {
   private listeners = new Set<() => void>();
@@ -205,7 +209,7 @@ export class LibraryStore implements LibraryRepository {
   private seriesWhere(where: string, args: SqlParam[]): Series | null {
     const r = this.db.get<MangaRow>(
       `SELECT id, sourceId, url, title, author, artist, description, genres, status, coverUrl, inLibrary, dateAdded,
-         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter, readerMode FROM manga WHERE ${where}`,
+         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter, readerMode, readDurationMs FROM manga WHERE ${where}`,
       args,
     );
     return r ? toSeries(r) : null;
@@ -405,15 +409,28 @@ export class LibraryStore implements LibraryRepository {
     this.changed();
   }
 
+  /** RDR-13 / HIS-05: adds foreground reading time to the chapter, its series and the overall total. */
   addReadDuration(chapterId: number, ms: number): void {
-    if (ms <= 0) return;
-    this.db.run('UPDATE history SET readDurationMs = readDurationMs + ? WHERE chapterId = ?', [Math.round(ms), chapterId]);
+    const add = Math.round(ms);
+    if (add <= 0) return;
+    this.tx(() => {
+      this.db.run('UPDATE history SET readDurationMs = readDurationMs + ? WHERE chapterId = ?', [add, chapterId]);
+      this.db.run('UPDATE manga SET readDurationMs = readDurationMs + ? WHERE id = (SELECT mangaId FROM chapter WHERE id = ?)', [add, chapterId]);
+      this.db.run('INSERT INTO read_total (id, ms) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET ms = ms + excluded.ms', [add]);
+    });
+    this.changed();
+  }
+
+  /** HIS-05: lifetime reading time across all series (survives clearing history). */
+  totalReadMs(): number {
+    return this.db.get<{ ms: number }>('SELECT ms FROM read_total WHERE id = 1')?.ms ?? 0;
   }
 
   history(q: HistoryQuery): HistoryEntry[] {
     const select = `SELECT m.id AS mangaId, m.title, COALESCE(m.coverLocal, m.coverUrl) AS coverUrl, m.sourceId, s.pluginId,
          c.id AS chapterId, c.name AS chapterName, c.number AS chapterNumber, c.read AS chapterRead,
-         (COALESCE(d.state = 'done', 0) OR m.sourceId = 'local') AS chapterDownloaded, h.lastReadAt
+         (COALESCE(d.state = 'done', 0) OR m.sourceId = 'local') AS chapterDownloaded, h.lastReadAt,
+         m.readDurationMs
        FROM history h
        JOIN chapter c ON c.id = h.chapterId
        JOIN manga m ON m.id = c.mangaId

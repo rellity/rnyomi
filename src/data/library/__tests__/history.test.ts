@@ -201,3 +201,47 @@ describe('@req RDR-13 history and duration; incognito writes nothing', () => {
     expect(store.getChapter(c.id)).toMatchObject({ read: false, lastPageRead: 0 });
   });
 });
+
+describe('@req HIS-05 reading time per chapter, per series and overall', () => {
+  it('adds time to the chapter, its series and the overall total; removing history keeps the totals', () => {
+    const { store, series } = setup();
+    const a = series('Ash');
+    const b = series('Beech');
+    let changes = 0;
+    store.subscribe(() => changes++);
+    store.touchHistory(a.chapters[0]!.id, 100);
+    store.touchHistory(a.chapters[1]!.id, 200);
+    store.touchHistory(b.chapters[0]!.id, 300);
+    store.addReadDuration(a.chapters[0]!.id, 60_000);
+    store.addReadDuration(a.chapters[1]!.id, 30_000.4);
+    store.addReadDuration(b.chapters[0]!.id, 15_000);
+    store.addReadDuration(b.chapters[0]!.id, 0); // ignored
+    expect(changes).toBeGreaterThanOrEqual(6);
+
+    expect(store.getChapters(a.id).find((c) => c.id === a.chapters[0]!.id)?.readDurationMs).toBe(60_000);
+    expect(store.getSeries(a.id)?.readDurationMs).toBe(90_000);
+    expect(store.history({ search: '', limit: 50, offset: 0 }).map((r) => [r.title, r.readDurationMs])).toEqual([
+      ['Beech', 15_000],
+      ['Ash', 90_000],
+    ]);
+    expect(store.totalReadMs()).toBe(105_000);
+
+    store.clearHistory();
+    expect(store.getChapters(a.id).every((c) => c.readDurationMs === 0)).toBe(true);
+    expect(store.getSeries(a.id)?.readDurationMs).toBe(90_000);
+    expect(store.totalReadMs()).toBe(105_000);
+  });
+
+  it('the migration backfills series and overall totals from existing history', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { migrations } = require('../../db/migrations') as typeof import('../../db/migrations');
+    const db = openNodeDriver();
+    for (const m of migrations.filter((x) => x.version < 5)) db.exec(m.sql);
+    db.run(`INSERT INTO manga (id, sourceId, url, title) VALUES (1, 'local', '/a', 'A')`);
+    db.run(`INSERT INTO chapter (id, mangaId, url, name, number, sourceOrder, dateFetched) VALUES (10, 1, '/a/1', '1', 1, 0, 0), (11, 1, '/a/2', '2', 2, 1, 0)`);
+    db.run(`INSERT INTO history (chapterId, lastReadAt, readDurationMs) VALUES (10, 1, 4000), (11, 2, 6000)`);
+    db.exec(migrations.find((x) => x.version === 5)!.sql);
+    expect(db.get<{ v: number }>('SELECT readDurationMs AS v FROM manga WHERE id = 1')?.v).toBe(10_000);
+    expect(db.get<{ v: number }>('SELECT ms AS v FROM read_total WHERE id = 1')?.v).toBe(10_000);
+  });
+});

@@ -29,6 +29,7 @@ export interface ImageSlice {
 export interface RnyomiNativeModule {
   startWork(state: WorkNotice): boolean;
   updateWork(state: WorkNotice): void;
+  noticeWork(state: WorkNotice | null): void;
   stopWork(): void;
   isWorkRunning(): boolean;
   setWorkChannelName(name: string): void;

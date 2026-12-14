@@ -70,7 +70,7 @@ describe('@req DAT-08 migrations', () => {
     const db = initDatabase(openNodeDriver());
     expect(getSchemaVersion(db)).toBe(migrations.length);
     expect(tableNames(db)).toEqual(
-      ['chapter', 'download', 'history', 'manga', 'plugin', 'repo', 'schema_meta', 'setting', 'source', 'source_pref'].sort(),
+      ['chapter', 'download', 'history', 'manga', 'plugin', 'read_total', 'repo', 'schema_meta', 'setting', 'source', 'source_pref'].sort(),
     );
     expect(db.get<{ id: string }>("SELECT id FROM source WHERE id = 'local'")?.id).toBe('local');
   });

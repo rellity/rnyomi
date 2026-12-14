@@ -262,6 +262,8 @@ export class Downloader implements LocalChapterPages {
       const todo = pages.map((p, i) => ({ p, i })).filter(({ i }) => !have.has(pageFileName(i, total, 'x').replace(/\.x$/, '')));
       let next = 0;
       let firstError: SourceError | null = null;
+      // Pages download in parallel; tiles.json writes are chained so they never overlap on the same file.
+      let tilesWrite: Promise<void> = Promise.resolve();
       const worker = async () => {
         while (next < todo.length && !firstError) {
           const { p, i } = todo[next++]!;
@@ -272,7 +274,8 @@ export class Downloader implements LocalChapterPages {
             const plain = r.tiles && this.o.descramble ? await this.o.descramble(this.o.fs.uri(joinPath(tmp, name)), r.tiles).catch(() => false) : false;
             if (r.tiles && !plain) {
               tiles[name] = r.tiles;
-              await this.o.fs.writeText(joinPath(tmp, TILES_FILE), JSON.stringify(tiles));
+              tilesWrite = tilesWrite.catch(() => undefined).then(() => this.o.fs.writeText(joinPath(tmp, TILES_FILE), JSON.stringify(tiles)));
+              await tilesWrite;
             }
             done++;
             this.o.repo.setProgress(row.chapterId, done, total);

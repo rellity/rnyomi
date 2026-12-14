@@ -200,5 +200,26 @@ This round closed the gaps listed in the M5 final report. None of it has run on 
 - The reader uses JS pagers with gesture-handler zoom instead of a native page view.
 - Webtoon zoom scales the whole list horizontally only; vertical movement stays with the list's scrolling.
 - Brightness below the system level is drawn as a dark overlay; the window brightness is not changed.
-- The `dataSync` foreground service type is limited to about 6 hours a day on Android 15+. Past that, work pauses until the app is opened again.
+- Background work on Android 14+ runs as a **user-initiated data transfer job**, which has no daily budget. The `dataSync` foreground service (about 6 hours a day on Android 15+) is now only the fallback: below Android 14, or when work starts while the app is in the background (for example, auto-download after a background refresh). If that budget runs out, or the user stops the app from the system task manager, downloads pause with a notice. Opening the app resumes them and takes a job again. See *Android 15 daily limit* below.
 - SAF moves work only within one parent folder (as a rename) or as copies of single files. Changing the download location does not move existing downloads, which matches the spec.
+
+### Android 15 daily limit (follow-up to Post-M5)
+- `WorkJobService` (Android 14+) is a user-initiated data transfer job, scheduled with `setUserInitiated(true)` and any network. It hosts the same `RnyomiWork` headless JS task through `HeadlessRunner`, which mirrors React Native's `HeadlessJsTaskService`. If it loses connectivity, the system stops it and reschedules it, and JS keeps the queue as it was. If the user stops it from the task manager, JS pauses downloads and cancels the refresh.
+- `Work` picks the job when it can be scheduled (app visible, Android 14+) and the `dataSync` service otherwise. The service now catches a refused or over-budget `startForeground` instead of crashing.
+- `BackgroundWork` changes:
+  - When the platform ends the slot, it pauses only the downloads it was running (a queue the user paused stays paused) and posts a dismissible "Downloads paused" notice.
+  - It stops retrying the start in the background, which before this change happened on every queue change.
+  - When the app comes back on screen, it resumes those downloads and takes the slot again.
+- Notification buttons now go through a broadcast receiver instead of starting the service.
+- **Unverified:** it compiles and is in the release APK, but has not yet run on a device. Test on Android 14+: start downloads, then lock the phone for a long session. Test on Android 15+ with the service fallback: download, send the app to the background, and check the notice and auto-resume.
+
+## First release APK (December 2026)
+- Built in the cloud environment with the Android SDK (platform 37, build-tools 37.0.0, NDK 27.1, CMake 3.30.5) and JDK 17: `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`. That is arm64 only, and the APK is about 38 MB.
+- **First compile of `rnyomi-native`: clean.** The manifest merge includes `WorkService`, `WorkJobService`, `WorkActionReceiver`, the dataSync and user-initiated-jobs permissions, and the SEND/VIEW filters.
+- The APK is signed with the debug keystore (the Expo template default), so it can be sideloaded but not published. A Play release needs a real upload key.
+- Build environment notes:
+  - React Native's `react-android` AAR is served from `repo.reactnative.dev`, which Maven Central redirects to, so that host must be reachable.
+  - Gradle's toolchain needs JDK 17 installed locally, because auto-download is blocked.
+  - Maven Central can rate-limit (HTTP 429) on a cold cache. Retrying is enough.
+- Fixed during this round: concurrent `tiles.json` writes when pages download in parallel. Overlapping writes could corrupt the sidecar; they are now chained per chapter.
+- **Read time (HIS-05):** reading time now shows per chapter (series details), per series (History rows and series details) and overall (History tab). Series and overall totals survive clearing history (migration 5).
