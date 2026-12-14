@@ -1,0 +1,60 @@
+name: screenshots
+# After each release, runs the released APK on an emulator: records cold launches in light and
+# dark mode and walks to More → About → Check for updates. The frames are pushed to the
+# `screenshots` branch (replaced each run) so they can be looked at without an Actions token.
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  emulator:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the latest release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern '*.apk' --output app.apk
+          gh release view --json tagName --jq .tagName > tag.txt
+          cat tag.txt
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # An Android 14 Google APIs image: it runs the arm64 APK through ARM translation.
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/screenshots.sh
+
+      - name: Publish to the screenshots branch
+        run: |
+          TAG=$(cat tag.txt)
+          mv shots /tmp/shots
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan screenshots
+          git rm -rfq .
+          rm -rf ./*
+          cp -r /tmp/shots/. .
+          git add -A
+          git commit -qm "screenshots of $TAG"
+          git push -f origin screenshots
