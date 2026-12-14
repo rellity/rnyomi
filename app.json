@@ -60,7 +60,8 @@
       "expo-font",
       "expo-asset",
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withPlainLaunch"
     ]
   }
 }
