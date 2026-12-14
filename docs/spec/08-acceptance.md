@@ -26,6 +26,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | MHN-06 | A keiyoushi extension (e.g. an English source) installs, browses, opens details, lists chapters and reads pages on a device; the release APK keeps the host classes | M |
 | MHN-07 | Extension settings and the Cloudflare solver are listed as unsupported in the docs | M |
 | MHN-08 | Without the native module, Mihon listings show as incompatible and install fails with "not supported in this build" | U |
+| MHN-09 | Extensions installed on the device load when signed with a repo's key or a trusted key; others offer Trust; uninstall opens Android's dialog and the row goes once the app is gone | U, M |
 
 ## Data model
 | ID | Criterion | Levels |

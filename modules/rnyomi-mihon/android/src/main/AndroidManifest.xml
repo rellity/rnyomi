@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- MHN-09: find Mihon extensions installed as apps (shared extensions), like Mihon does -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+  <!-- MHN-09: uninstalling a shared extension opens the system uninstall dialog -->
+  <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+</manifest>

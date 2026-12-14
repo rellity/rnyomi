@@ -89,6 +89,15 @@ describe('Plugins tab', () => {
     expect(s.plugins.calls).toEqual([['install', 'test.gamma'], ['update', 'test.alpha']]);
   });
 
+  it('@req MHN-09 offers Trust for an extension installed on the device with an unknown key', async () => {
+    const s = services();
+    s.plugins.set({ rows: [{ kind: 'incompatible', listing: listing('mihon:p.other', { name: 'Other' }), repoName: '', reason: 'untrusted' }] });
+    await show(<PluginsTab />, s);
+    expect(screen.getByText(/unknown signing key/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('trust-mihon:p.other'));
+    expect(s.plugins.calls).toEqual([['trust', 'mihon:p.other']]);
+  });
+
   it('@req PLG-25 an install failure shows the mapped message, plugin text only as detail', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const s = services();

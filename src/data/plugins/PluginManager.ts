@@ -3,7 +3,7 @@
  * the domain PluginService used by the Browse feature.
  */
 import { MAX_INDEX_BYTES, normalizeRepoUrl, parseRepoIndex } from '../../domain/plugins/repoIndex';
-import { isMihonLibSupported, isMihonPluginId, legacyEntriesToIndex, legacyLang, parseMihonDocument } from '../../domain/plugins/mihonIndex';
+import { isMihonLibSupported, isMihonPluginId, mihonPluginId, legacyEntriesToIndex, legacyLang, parseMihonDocument } from '../../domain/plugins/mihonIndex';
 import { compareSemver, isApiSupported, parseSemver } from '../../domain/plugins/semver';
 import {
   InstallError,
@@ -43,19 +43,42 @@ export interface PluginManagerOptions {
   now?: () => number;
 }
 
+/** An extension the native Mihon host loaded. */
+export interface MihonLoaded {
+  pkg: string;
+  name: string;
+  versionName: string;
+  lib: string;
+  contentWarning: number;
+  signatures: string[];
+  sources: { id: string; name: string; lang: string; baseUrl: string | null; supportsLatest: boolean }[];
+  /** Installed on the device as its own app (e.g. by Mihon), not by rnyomi (MHN-09). */
+  shared?: boolean;
+}
+
+/** A shared extension whose signing key isn't trusted (MHN-09). */
+export interface MihonUntrusted {
+  pkg: string;
+  name: string;
+  versionName: string;
+  lib: string | null;
+  signature: string;
+}
+
 /** The part of the native Mihon host the plugin manager needs. */
 export interface MihonInstaller {
-  install(apkUrl: string, trustedKeys: string[], expectedPkg: string | null): Promise<{
-    pkg: string;
-    versionName: string;
-    lib: string;
-    contentWarning: number;
-    signatures: string[];
-    sources: { id: string; name: string; lang: string; baseUrl: string | null; supportsLatest: boolean }[];
-  }>;
-  uninstall(pkg: string): Promise<void>;
-  installed(): Promise<{ loaded: { pkg: string }[]; failed: { pkg: string; error: string }[] }>;
+  install(apkUrl: string, trustedKeys: string[], expectedPkg: string | null): Promise<MihonLoaded>;
+  /** Resolves true when the extension is a shared app and the system uninstall dialog opened. */
+  uninstall(pkg: string): Promise<boolean | void>;
+  installed(): Promise<{ loaded: MihonLoaded[]; failed: { pkg: string; error: string }[]; untrusted?: MihonUntrusted[] }>;
+  /** Signing keys of the user's repos; shared extensions signed with them load (MHN-09). */
+  setRepoKeys?(keys: string[]): Promise<void>;
+  trust?(key: string): Promise<void>;
+  rescan?(): Promise<void>;
 }
+
+/** Marks plugin rows for shared extensions: rnyomi doesn't own their APK. */
+const SHARED_PATH = 'shared';
 
 const INSTALL_REASONS = ['download', 'hash', 'api_version', 'load', 'meta', 'storage', 'not_found', 'host_version', 'signature', 'unavailable'] as const;
 const pkgOf = (pluginId: string) => pluginId.slice(pluginId.indexOf(':') + 1);
@@ -104,32 +127,103 @@ export class PluginManager implements PluginService {
   private busy: Record<string, BusyState> = {};
   private refreshing = false;
   private repoErrors: Record<number, string> = {};
+  private untrusted: MihonUntrusted[] = [];
+  private reconciling: Promise<void> = Promise.resolve();
   private readonly now: () => number;
 
   constructor(private readonly o: PluginManagerOptions) {
     this.now = o.now ?? Date.now;
     this.markIncompatibleInstalled();
-    this.ready = this.reconcileMihon().catch(() => undefined);
+    this.ready = this.reconcileMihon({ keys: true });
   }
 
   /** Resolves once installed Mihon extensions have been checked against the native host. */
   readonly ready: Promise<void>;
 
-  /** MHN-02: extensions the native host couldn't load are shown as failed (and vice versa). */
-  private async reconcileMihon(): Promise<void> {
-    const rows = this.o.db.all<{ id: string; status: string }>('SELECT id, status FROM plugin').filter((p) => isMihonPluginId(p.id));
-    if (rows.length === 0) return;
-    const state = this.o.mihon ? await this.o.mihon.installed() : { loaded: [], failed: [] };
-    const ok = new Set(state.loaded.map((e) => e.pkg));
+  /** Runs reconciliations one at a time; failures are swallowed (the catalog stays as it was). */
+  private reconcileMihon(opts: { keys?: boolean; rescan?: boolean } = {}): Promise<void> {
+    this.reconciling = this.reconciling.then(() => this.doReconcile(opts)).catch(() => undefined);
+    return this.reconciling;
+  }
+
+  /** Signing keys of every Mihon repo the user added. */
+  private repoKeys(): string[] {
+    const keys = new Set<string>();
+    for (const r of this.repos()) for (const l of this.indexOf(r)?.plugins ?? []) if (l.mihon) keys.add(l.mihon.signingKey.toLowerCase());
+    return [...keys];
+  }
+
+  /**
+   * MHN-02: extensions the native host couldn't load are shown as failed (and vice versa).
+   * MHN-09: extensions installed on the device as apps are added (or dropped when gone).
+   */
+  private async doReconcile(opts: { keys?: boolean; rescan?: boolean }): Promise<void> {
+    const m = this.o.mihon;
+    if (m && opts.keys && m.setRepoKeys) await m.setRepoKeys(this.repoKeys());
+    else if (m && opts.rescan && m.rescan) await m.rescan();
+    const state = m ? await m.installed() : { loaded: [], failed: [], untrusted: [] };
     let dirty = false;
-    for (const r of rows) {
-      const want = ok.has(pkgOf(r.id)) ? 'ok' : this.o.mihon ? 'load_failed' : 'incompatible';
+
+    const rows = this.o.db
+      .all<{ id: string; status: string; version: string; bundlePath: string }>('SELECT id, status, version, bundlePath FROM plugin')
+      .filter((p) => isMihonPluginId(p.id));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const ext of state.loaded) {
+      if (!ext.shared) continue;
+      const id = mihonPluginId(ext.pkg);
+      const row = byId.get(id);
+      if (row && row.version === ext.versionName && row.bundlePath === SHARED_PATH) continue;
+      const found = this.findListing(id);
+      const l = found?.listing;
+      const langs = [...new Set(ext.sources.map((s) => legacyLang(s.lang)))];
+      this.persist(
+        {
+          id,
+          repoId: found?.repoId ?? null,
+          name: l?.name ?? ext.name,
+          version: ext.versionName,
+          apiVersion: ext.lib,
+          lang: l?.lang ?? (langs.length === 1 ? langs[0]! : 'multi'),
+          nsfw: (l?.nsfw ?? false) || ext.contentWarning === 2,
+          sha256: ext.signatures[0] ?? '',
+          path: SHARED_PATH,
+          iconUrl: l?.iconUrl ?? null,
+        },
+        ext.sources.map((s) => ({ key: s.id, name: s.name, lang: legacyLang(s.lang), baseUrl: s.baseUrl, supportsLatest: s.supportsLatest })),
+      );
+      byId.set(id, { id, status: 'ok', version: ext.versionName, bundlePath: SHARED_PATH });
+      dirty = true;
+    }
+
+    const loaded = new Set(state.loaded.map((e) => e.pkg));
+    const known = new Set([...loaded, ...state.failed.map((e) => e.pkg), ...(state.untrusted ?? []).map((e) => e.pkg)]);
+    for (const r of byId.values()) {
+      const pkg = pkgOf(r.id);
+      if (m && r.bundlePath === SHARED_PATH && !known.has(pkg)) {
+        this.removeRow(r.id); // the app was uninstalled from the device
+        dirty = true;
+        continue;
+      }
+      const want = loaded.has(pkg) ? 'ok' : m ? 'load_failed' : 'incompatible';
       if (want !== r.status) {
         this.o.db.run('UPDATE plugin SET status = ? WHERE id = ?', [want, r.id]);
         dirty = true;
       }
     }
-    if (dirty) this.changed();
+
+    const untrusted = (state.untrusted ?? []).filter((u) => !byId.has(mihonPluginId(u.pkg)));
+    if (dirty || JSON.stringify(untrusted) !== JSON.stringify(this.untrusted)) {
+      this.untrusted = untrusted;
+      this.changed();
+    }
+  }
+
+  /** MHN-09: the user trusts the signing key of a shared extension, which then loads. */
+  async trust(pluginId: string): Promise<void> {
+    const u = this.untrusted.find((x) => mihonPluginId(x.pkg) === pluginId);
+    if (!u || !this.o.mihon?.trust) throw new InstallError('not_found', pluginId);
+    await this.o.mihon.trust(u.signature);
+    await this.reconcileMihon();
   }
 
   // ---- observation ---------------------------------------------------------
@@ -216,6 +310,26 @@ export class PluginManager implements PluginService {
           : null;
       rows.push({ kind: 'installed', plugin: p, update, repoName: repoRows.find((r) => r.id === p.repoId)?.name ?? null });
     }
+    for (const u of this.untrusted) {
+      const id = mihonPluginId(u.pkg);
+      if (installedIds.has(id)) continue;
+      const fromRepo = listings.get(id)?.[0];
+      listings.delete(id);
+      const listing: PluginListing = fromRepo?.listing ?? {
+        id,
+        name: u.name,
+        version: u.versionName,
+        apiVersion: u.lib ?? '',
+        lang: 'other',
+        nsfw: false,
+        bundleUrl: '',
+        iconUrl: null,
+        sha256: u.signature,
+        sources: [],
+        minHostVersion: null,
+      };
+      rows.push({ kind: 'incompatible', listing: { ...listing, version: u.versionName }, repoName: fromRepo?.repoName ?? '', reason: 'untrusted' });
+    }
     for (const [id, entries] of listings) {
       if (installedIds.has(id)) continue;
       const first = entries[0]!; // listed once even if several repos offer it (PLG-03)
@@ -291,6 +405,7 @@ export class PluginManager implements PluginService {
       JSON.stringify(index),
     ]);
     this.changed();
+    if (index.plugins.some((p) => p.mihon)) await this.reconcileMihon({ keys: true });
     return { id: r.lastInsertRowId, url, name: index.name, lastFetchedAt: this.now(), lastError: null };
   }
 
@@ -299,12 +414,17 @@ export class PluginManager implements PluginService {
     this.o.db.run('DELETE FROM repo WHERE id = ?', [repoId]);
     delete this.repoErrors[repoId];
     this.changed();
+    void this.reconcileMihon({ keys: true });
   }
 
   async refreshRepos(force = false): Promise<void> {
     const staleBefore = this.now() - this.o.refreshHours() * 3600_000;
     const due = this.repos().filter((r) => force || r.lastFetchedAt < staleBefore || !r.indexJson);
-    if (due.length === 0) return;
+    if (due.length === 0) {
+      // Pulling to refresh also picks up extensions installed on the device meanwhile (MHN-09).
+      if (force) await this.reconcileMihon({ rescan: true });
+      return;
+    }
     this.refreshing = true;
     this.changed();
     await Promise.all(
@@ -327,6 +447,7 @@ export class PluginManager implements PluginService {
     );
     this.refreshing = false;
     this.changed();
+    await this.reconcileMihon({ keys: true });
   }
 
   // ---- install / update / uninstall -----------------------------------------
@@ -393,7 +514,7 @@ export class PluginManager implements PluginService {
   }
 
   private persist(
-    p: { id: string; repoId: number; name: string; version: string; apiVersion: string; lang: string; nsfw: boolean; sha256: string; path: string; iconUrl: string | null },
+    p: { id: string; repoId: number | null; name: string; version: string; apiVersion: string; lang: string; nsfw: boolean; sha256: string; path: string; iconUrl: string | null },
     sources: { key: string; name: string; lang: string; baseUrl?: string | null; supportsLatest?: boolean }[],
   ): void {
     this.o.db.transaction(() => {
@@ -475,20 +596,36 @@ export class PluginManager implements PluginService {
     }
   }
 
+  /** Deletes a plugin's row; its sources stay as "missing" with their data (DAT-02). */
+  private removeRow(pluginId: string): void {
+    this.o.host.disposePlugin(pluginId);
+    const sources = this.o.db.all<{ id: string }>('SELECT id FROM source WHERE pluginId = ?', [pluginId]).map((s) => s.id);
+    this.o.db.transaction(() => {
+      for (const id of sources) {
+        this.o.host.deletePrefs(id);
+        this.o.db.run('UPDATE source SET pluginId = NULL WHERE id = ?', [id]);
+      }
+      this.o.db.run('DELETE FROM plugin WHERE id = ?', [pluginId]);
+    });
+    sources.forEach((id) => this.o.host.clearPrefCache(id));
+  }
+
   uninstall(pluginId: string): Promise<void> {
     return this.withBusy(pluginId, 'uninstalling', async () => {
-      this.o.host.disposePlugin(pluginId);
-      const sources = this.o.db.all<{ id: string }>('SELECT id FROM source WHERE pluginId = ?', [pluginId]).map((s) => s.id);
-      this.o.db.transaction(() => {
-        for (const id of sources) {
-          this.o.host.deletePrefs(id);
-          this.o.db.run('UPDATE source SET pluginId = NULL WHERE id = ?', [id]);
+      if (isMihonPluginId(pluginId)) {
+        const row = this.o.db.get<{ bundlePath: string }>('SELECT bundlePath FROM plugin WHERE id = ?', [pluginId]);
+        if (row?.bundlePath === SHARED_PATH) {
+          // MHN-09: a shared extension is an app; Android asks the user, and the next
+          // reconcile drops the row once it's gone (or keeps it if they cancelled).
+          await this.o.mihon?.uninstall(pkgOf(pluginId));
+          return;
         }
-        this.o.db.run('DELETE FROM plugin WHERE id = ?', [pluginId]);
-      });
-      sources.forEach((id) => this.o.host.clearPrefCache(id));
-      if (isMihonPluginId(pluginId)) await this.o.mihon?.uninstall(pkgOf(pluginId)).catch(() => undefined);
-      else await this.o.bundles.remove(pluginDir(pluginId)).catch(() => undefined);
+        this.removeRow(pluginId);
+        await this.o.mihon?.uninstall(pkgOf(pluginId)).catch(() => undefined);
+        return;
+      }
+      this.removeRow(pluginId);
+      await this.o.bundles.remove(pluginDir(pluginId)).catch(() => undefined);
     });
   }
 

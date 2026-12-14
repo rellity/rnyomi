@@ -36,6 +36,7 @@ const loaded = (over: Partial<NativeExtension> = {}): NativeExtension => ({
   contentWarning: 0,
   signatures: [KEY],
   sources: [{ id: '9124545289113350724', name: 'Alpha', lang: 'en', baseUrl: 'https://alpha.test', supportsLatest: true }],
+  shared: false,
   ...over,
 });
 
@@ -91,7 +92,7 @@ describe('@req MHN-02 install, uninstall, startup check', () => {
     await manager.addRepo(REPO_JSON);
     native.nextInstall = loaded();
     await manager.install(ID);
-    expect(native.calls[0]).toEqual({
+    expect(native.calls.find((c) => c.fn === 'install')).toEqual({
       fn: 'install',
       args: [expect.stringContaining(`${PKG}.apk`), [KEY], PKG],
     });
@@ -152,6 +153,52 @@ describe('@req MHN-02 install, uninstall, startup check', () => {
     native.nextInstall = loaded();
     await manager.install(ID);
     expect(await manager.getPreferences(`${ID}/9124545289113350724`)).toEqual([]);
+  });
+});
+
+describe('@req MHN-09 extensions installed on the device', () => {
+  const OTHER_KEY = 'ab'.repeat(32);
+
+  it('loads shared extensions signed with a repo key and lists them as installed', async () => {
+    const { manager, native, db, sources } = setup();
+    native.device.set(PKG, loaded({ versionName: '1.6.9' }));
+    await manager.ready;
+    expect(native.calls[0]).toEqual({ fn: 'setRepoKeys', args: [[]] });
+    // Not trusted yet: offered with a Trust action.
+    expect(manager.getCatalog().rows).toEqual([expect.objectContaining({ kind: 'incompatible', reason: 'untrusted', listing: expect.objectContaining({ id: ID, name: 'Alpha', version: '1.6.9' }) })]);
+    // Adding the repo that signs it makes it load.
+    await manager.addRepo(REPO_JSON);
+    await manager.refreshRepos(false);
+    expect(native.repoKeys).toEqual([KEY]);
+    expect(db.get('SELECT repoId, version, bundlePath, status FROM plugin WHERE id = ?', [ID])).toEqual({ repoId: 1, version: '1.6.9', bundlePath: 'shared', status: 'ok' });
+    expect(manager.getCatalog().rows).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'installed', plugin: expect.objectContaining({ id: ID }) })]));
+    expect(sources.info(`${ID}/9124545289113350724`)).toMatchObject({ available: true });
+  });
+
+  it('trusts an unknown key on request', async () => {
+    const { manager, native, db } = setup();
+    native.device.set('p.other', loaded({ pkg: 'p.other', name: 'Other', signatures: [OTHER_KEY], sources: [{ id: '5', name: 'Other', lang: 'all', baseUrl: null, supportsLatest: false }] }));
+    await manager.ready;
+    await manager.trust('mihon:p.other');
+    expect(native.userKeys).toEqual([OTHER_KEY]);
+    expect(db.get('SELECT repoId, lang, status FROM plugin WHERE id = ?', ['mihon:p.other'])).toEqual({ repoId: null, lang: 'multi', status: 'ok' });
+    expect(manager.getCatalog().rows.filter((r) => r.kind === 'incompatible')).toEqual([]);
+    await expect(manager.trust('mihon:p.none')).rejects.toMatchObject({ reason: 'not_found' });
+  });
+
+  it('asks Android to uninstall a shared extension and drops it once it is gone', async () => {
+    const { manager, native, db } = setup();
+    native.userKeys = [KEY];
+    native.device.set(PKG, loaded());
+    await manager.ready;
+    await manager.uninstall(ID);
+    expect(native.calls.at(-1)).toEqual({ fn: 'uninstall', args: [PKG] });
+    // The user may cancel the system dialog: the row stays until the app is really gone.
+    expect(db.get('SELECT status FROM plugin WHERE id = ?', [ID])).toEqual({ status: 'ok' });
+    native.device.delete(PKG);
+    await manager.refreshRepos(true);
+    expect(db.get('SELECT id FROM plugin WHERE id = ?', [ID])).toBeUndefined();
+    expect(db.get('SELECT pluginId FROM source WHERE id = ?', [`${ID}/9124545289113350724`])).toEqual({ pluginId: null });
   });
 });
 

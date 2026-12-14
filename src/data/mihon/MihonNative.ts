@@ -19,6 +19,18 @@ export interface NativeExtension {
   contentWarning: number;
   signatures: string[];
   sources: NativeSourceInfo[];
+  /** Installed on the device as its own app (e.g. by Mihon), not by rnyomi. */
+  shared: boolean;
+}
+
+/** A shared extension whose signing key the user hasn't trusted yet. */
+export interface NativeUntrusted {
+  pkg: string;
+  name: string;
+  versionName: string;
+  versionCode: number;
+  lib: string | null;
+  signature: string;
 }
 
 export interface NativeManga {
@@ -66,9 +78,20 @@ export interface NativeFilterState {
 /** The Kotlin module in modules/rnyomi-mihon. Rejections carry `code` (see MihonException). */
 export interface RnyomiMihonModule {
   supportedLibVersions: string[];
-  installed(): Promise<{ loaded: NativeExtension[]; failed: { pkg: string; name: string; versionName: string; error: string }[] }>;
+  installed(): Promise<{
+    loaded: NativeExtension[];
+    failed: { pkg: string; name: string; versionName: string; error: string; shared: boolean }[];
+    untrusted: NativeUntrusted[];
+  }>;
   install(apkUrl: string, trustedKeys: string[], expectedPkg: string | null): Promise<NativeExtension>;
-  uninstall(pkg: string): Promise<void>;
+  /** True for a shared extension: the system uninstall dialog was opened instead. */
+  uninstall(pkg: string): Promise<boolean>;
+  /** Signing keys of the user's repos; shared extensions signed with one load. */
+  setRepoKeys(keys: string[]): Promise<void>;
+  /** Trusts a signing key seen on a shared extension. */
+  trust(key: string): Promise<void>;
+  /** Re-reads the extensions installed on the device. */
+  rescan(): Promise<void>;
   popular(id: string, page: number): Promise<{ mangas: NativeManga[]; hasNextPage: boolean }>;
   latest(id: string, page: number): Promise<{ mangas: NativeManga[]; hasNextPage: boolean }>;
   search(id: string, query: string, page: number, states: NativeFilterState[]): Promise<{ mangas: NativeManga[]; hasNextPage: boolean }>;

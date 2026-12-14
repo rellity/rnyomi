@@ -236,9 +236,10 @@ This round closed the gaps listed in the M5 final report. None of it has run on 
   - `PluginManager` treats each extension as a plugin `mihon:<pkg>`, with sources `mihon:<pkg>/<id>`.
   - `SourceGatewayImpl` hands out a `MihonSource`, so browse, details, reader, downloads and refresh work unchanged.
   - The plugin list gained a search box, because keiyoushi alone lists 1,728 extensions.
-- Spec: [04b-mihon-extensions](spec/04b-mihon-extensions.md) (MHN-01..08).
+- Spec: [04b-mihon-extensions](spec/04b-mihon-extensions.md) (MHN-01..09).
+- **First device test (fixed):** installing MangaDex failed with Injekt's "TypeReference constructed without actual type information". R8 had stripped the generic signatures that `fullType<T>()` reads. Host services are now registered with explicit class keys, and the consumer rules keep `Signature` attributes and every `FullTypeReference` subclass (extensions' own `injectLazy()` needs this too).
+- **Extensions installed on the device (MHN-09):** rnyomi now finds extensions installed as apps (e.g. through Mihon), using `QUERY_ALL_PACKAGES` as Mihon does. Those signed with a repo's key load automatically; others are listed with a **Trust** action. Uninstalling one opens Android's uninstall dialog.
 - **Not yet supported (MHN-07):**
   - extension settings screens;
-  - the Cloudflare/WebView solver (challenges show as HTTP 403/503);
-  - shared, system-installed extensions.
-- **Unverified:** nothing has run on a device yet.
+  - the Cloudflare/WebView solver (challenges show as HTTP 403/503).
+- **Unverified:** browsing and reading through an extension on a device.

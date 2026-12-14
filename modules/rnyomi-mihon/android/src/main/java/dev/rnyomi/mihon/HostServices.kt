@@ -7,11 +7,20 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.addSingleton
-import uy.kohesive.injekt.api.addSingletonFactory
+import uy.kohesive.injekt.api.TypeReference
+import java.lang.reflect.Type
 
-/** The services extensions look up through Injekt (the same set Mihon exposes, minus XML). */
+/**
+ * The services extensions look up through Injekt (the same set Mihon exposes, minus XML).
+ *
+ * Registered with explicit class keys: Injekt's reified helpers read the generic superclass
+ * of an anonymous class, which R8 strips in release builds ("TypeReference constructed
+ * without actual type information"). Extensions look services up by the plain class, which
+ * equals these keys.
+ */
 object HostServices {
+  private class ClassRef<T>(override val type: Type) : TypeReference<T>
+
   @Volatile private var installed = false
   lateinit var network: NetworkHelper
     private set
@@ -20,17 +29,16 @@ object HostServices {
   fun install(app: Application) {
     if (installed) return
     network = NetworkHelper(app)
-    Injekt.addSingleton<Application>(app)
-    Injekt.addSingleton<Context>(app)
-    Injekt.addSingleton<NetworkHelper>(network)
-    Injekt.addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(app) }
-    Injekt.addSingletonFactory<Json> {
-      Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-      }
+    val json = Json {
+      ignoreUnknownKeys = true
+      explicitNulls = false
     }
-    Injekt.addSingletonFactory<ProtoBuf> { ProtoBuf }
+    Injekt.addSingleton(ClassRef<Application>(Application::class.java), app)
+    Injekt.addSingleton(ClassRef<Context>(Context::class.java), app)
+    Injekt.addSingleton(ClassRef<NetworkHelper>(NetworkHelper::class.java), network)
+    Injekt.addSingleton(ClassRef<Json>(Json::class.java), json)
+    Injekt.addSingleton(ClassRef<ProtoBuf>(ProtoBuf::class.java), ProtoBuf)
+    Injekt.addSingletonFactory(ClassRef<JavaScriptEngine>(JavaScriptEngine::class.java)) { JavaScriptEngine(app) }
     installed = true
   }
 }

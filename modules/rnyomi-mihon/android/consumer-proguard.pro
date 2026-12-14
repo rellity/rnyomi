@@ -66,3 +66,10 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn org.jspecify.**
+
+# Injekt reads type arguments from the generic superclass of anonymous
+# FullTypeReference subclasses (injectLazy/get in the vendored source API and
+# in extensions). Keep those classes and their Signature attributes.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keep class * extends uy.kohesive.injekt.api.FullTypeReference { *; }
+-keep class dev.rnyomi.mihon.** { *; }

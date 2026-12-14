@@ -162,6 +162,8 @@
   "plugins.incompatible.api_version": "Needs a different plugin API",
   "plugins.incompatible.host_version": "Needs a newer app version",
   "plugins.incompatible.mihon_unavailable": "Mihon extensions aren't supported in this build",
+  "plugins.incompatible.untrusted": "Installed on this device · unknown signing key",
+  "plugins.trust": "Trust",
   "plugins.search": "Search plugins and extensions",
   "plugins.noRepos.title": "No repos yet",
   "plugins.noRepos.message": "Add a repo URL to see the plugins it offers.",
