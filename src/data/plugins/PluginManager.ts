@@ -396,6 +396,11 @@ export class PluginManager implements PluginService {
             this.now(),
             r.id,
           ]);
+          // Installed plugins keep the icon their repo lists now, not the one they were installed with.
+          for (const l of index.plugins) {
+            if (!l.iconUrl) continue;
+            this.o.db.run('UPDATE plugin SET iconPath = ? WHERE id = ? AND (repoId = ? OR repoId IS NULL) AND iconPath IS NOT ?', [l.iconUrl, l.id, r.id, l.iconUrl]);
+          }
           delete this.repoErrors[r.id];
         } catch (e) {
           const msg = e instanceof SourceError ? e.code : e instanceof RepoValidationError ? 'invalid_index' : String(e);

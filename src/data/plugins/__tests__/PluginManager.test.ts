@@ -162,6 +162,19 @@ describe('install', () => {
     host.disposeAll();
   });
 
+  it('an installed plugin takes the icon its repo lists after a refresh', async () => {
+    const { manager, site, db, host } = setup();
+    site.publish('1.0.0');
+    await manager.addRepo(REPO_INDEX_URL);
+    await manager.install(PLUGIN_ID);
+    expect(db.get<{ iconPath: string | null }>('SELECT iconPath FROM plugin WHERE id = ?', [PLUGIN_ID])?.iconPath).toBeNull();
+    site.publish('1.0.0', { iconUrl: 'icons/example.png' });
+    await manager.refreshRepos(true);
+    const row = manager.getCatalog().rows[0]!;
+    expect(row.kind === 'installed' && row.plugin.iconUrl).toBe(new URL('icons/example.png', REPO_INDEX_URL).href);
+    host.disposeAll();
+  });
+
   it('@req PLG-06 apiVersion 2.0.0 is listed as incompatible and cannot be installed', async () => {
     const { manager, site } = setup();
     site.publish('1.0.0', { apiVersion: '2.0.0' });
