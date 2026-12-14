@@ -210,6 +210,8 @@ export const settingsRegistry = {
   'browse.hideLocal': bool('browse', false),
   'browse.repoRefreshHours': intRange('browse', 1, 168, 24),
   'browse.repoWarningAccepted': internalBool('browse', false),
+  /** PLG-27: the rnyomi plugin repo was added once; removing it afterwards sticks. */
+  'browse.defaultRepoAdded': internalBool('browse', false),
 
   // Series details
   'details.chapterSort': json('details', { by: 'source' as (typeof chapterSortFields)[number], desc: false }, isSort(chapterSortFields)),

@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -49,6 +49,12 @@ export function PluginsTab() {
   const [showNsfw] = useSetting("browse.showNsfw");
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
+
+  // Spec 1.1: repos older than the refresh interval (or never fetched, like the default repo on
+  // first run) are fetched when the list opens, so plugin updates show without pulling.
+  useEffect(() => {
+    plugins.refreshRepos().catch(() => undefined);
+  }, [plugins]);
 
   const sections = useMemo(() => {
     const s = buildPluginSections(catalog, {

@@ -2,7 +2,10 @@
  * @jest-environment node
  */
 import { InstallError } from '../../../domain/plugins/types';
+import { migrate } from '../../db/migrate';
+import { migrations } from '../../db/migrations';
 import { initDatabase } from '../../db/openDatabase';
+import { DEFAULT_REPO_URL } from '../../../domain/plugins/defaultRepo';
 import { openNodeDriver } from '../../db/testing/nodeDriver';
 import { MemoryBundleStore } from '../BundleStore';
 import { HttpClient } from '../host/http';
@@ -228,5 +231,28 @@ describe('install', () => {
     await manager.uninstall(PLUGIN_ID);
     expect(secrets.data.size).toBe(0);
     host.disposeAll();
+  });
+});
+
+describe('@req PLG-27 default repo', () => {
+  it('is added without fetching, fetched on the next refresh, and not added twice', async () => {
+    const { manager, site } = setup();
+    site.publish('1.0.0');
+    expect(manager.addDefaultRepo(REPO_INDEX_URL, 'rnyomi')).toBe(true);
+    expect(site.requests).toHaveLength(0);
+    expect(manager.addDefaultRepo(REPO_INDEX_URL, 'rnyomi')).toBe(false);
+    await manager.refreshRepos();
+    const catalog = manager.getCatalog();
+    expect(catalog.repos).toEqual([expect.objectContaining({ url: REPO_INDEX_URL, name: 'Example Repo' })]);
+    expect(catalog.rows).toEqual([expect.objectContaining({ kind: 'available', listing: expect.objectContaining({ id: PLUGIN_ID }) })]);
+  });
+
+  it('migration 0006 moves the in-app built-in repo to the hosted one, keeping its plugins linked', () => {
+    const db = initDatabase(openNodeDriver(), migrations.slice(0, 5));
+    db.run("INSERT INTO repo (url, name, indexJson) VALUES ('https://plugins.rnyomi.invalid/index.json', 'rnyomi built-in', '{}')");
+    migrate(db, migrations);
+    expect(db.all('SELECT url, name, indexJson FROM repo')).toEqual([
+      { url: DEFAULT_REPO_URL, name: 'rnyomi', indexJson: null },
+    ]);
   });
 });

@@ -37,6 +37,7 @@ A repo is an HTTPS URL that returns `application/json`:
 - **PLG-02** Adding a repo MUST show a one-time warning that plugins are third-party code. The repo is saved only if its index parses and validates against the schema above. The user sees validation errors, not raw exceptions.
 - **PLG-03** If two repos list the same plugin `id`, the plugin is attributed to the repo it was **installed from**. Updates are offered only from that repo. The Browse list shows the duplicate once, with a "from <repo>" label.
 - Repos are refreshed when the Browse › Plugins screen opens (if older than 1 h), on pull-to-refresh, and on app start (if older than 24 h).
+- **PLG-27** The rnyomi plugin repo, `https://rellity.github.io/ext/index.json` (published from github.com/rellity/ext by GitHub Pages), is added once on first run or upgrade (migration 0006). Removing it is respected. Its plugins are updated by publishing to that repo; the app is not rebuilt.
 
 ### 1.2 Install, update, uninstall
 - **PLG-04** Install = download the bundle (≤ 5 MB) → check that `sha256` matches the index → check that `apiVersion` is in the supported range → write it to `files/plugins/<id>/<version>/bundle.js` → load it in a fresh context → call `meta()`, which must succeed and match the `id` → upsert the `plugin` and `source` rows. If any step fails, nothing is persisted and the user sees the reason.

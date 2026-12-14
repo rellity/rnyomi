@@ -71,6 +71,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | PLG-24 | Tile, XOR and AES transforms render the original image; the downloaded file is descrambled | N, E |
 | PLG-25 | Each error code shows its mapped localised message; plugin message only under Details/logs | C |
 | PLG-26 | A plugin using an optional method absent in the host still loads; feature detection works | P |
+| PLG-27 | Default repo added once without network, fetched on refresh, not re-added; the old in-app repo migrates to it | N |
 
 ## Architecture
 | ID | Criterion | Levels |

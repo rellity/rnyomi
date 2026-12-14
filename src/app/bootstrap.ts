@@ -8,7 +8,6 @@ import { ExpoBundleStore } from '../data/plugins/expoBundleStore';
 import { HttpClient } from '../data/plugins/host/http';
 import { ExpoSecretStore } from '../data/plugins/expoSecretStore';
 import { PluginHost } from '../data/plugins/PluginHost';
-import { withBuiltinRepo } from '../data/plugins/builtin/builtinRepo';
 import { PluginManager } from '../data/plugins/PluginManager';
 import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
@@ -35,6 +34,7 @@ import { Downloader } from '../domain/downloads/Downloader';
 import { joinPath } from '../domain/files/FileSystem';
 import { LibraryRefresher } from '../domain/library/LibraryRefresher';
 import { LocalSource } from '../domain/local/LocalSource';
+import { DEFAULT_REPO_URL } from '../domain/plugins/defaultRepo';
 import { SeriesService } from '../domain/library/SeriesService';
 import { ChapterLoader } from '../domain/reader/pages';
 import { ProgressTracker } from '../domain/reader/ProgressTracker';
@@ -62,12 +62,16 @@ export function createServices(db: Database): Services {
     db,
     host,
     bundles,
-    fetch: withBuiltinRepo((...args) => fetch(...args)), // plugins/ ships inside the app
+    fetch: (...args) => fetch(...args),
     hostVersion: APP_VERSION,
     allowLocalHttp: __DEV__,
     refreshHours: () => settings.get('browse.repoRefreshHours'),
     mihon: rnyomiMihon(), // MHN-02: Mihon extension APKs
   });
+  if (!settings.get('browse.defaultRepoAdded')) {
+    plugins.addDefaultRepo(DEFAULT_REPO_URL, 'rnyomi'); // PLG-27, once
+    settings.set('browse.defaultRepoAdded', true);
+  }
   const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb), Date.now, rnyomiMihon);
   const library = new LibraryStore(db);
   library.collectGarbage(); // DAT-04

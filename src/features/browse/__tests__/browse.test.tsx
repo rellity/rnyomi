@@ -86,7 +86,8 @@ describe('Plugins tab', () => {
     expect(screen.getByText('Update available (1)')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('install-test.gamma'));
     await fireEvent.press(screen.getByTestId('update-test.alpha'));
-    expect(s.plugins.calls).toEqual([['install', 'test.gamma'], ['update', 'test.alpha']]);
+    // Opening the list refreshes stale repos (not forced), then the two actions.
+    expect(s.plugins.calls).toEqual([['refreshRepos', undefined], ['install', 'test.gamma'], ['update', 'test.alpha']]);
   });
 
   it('@req PLG-25 an install failure shows the mapped message, plugin text only as detail', async () => {

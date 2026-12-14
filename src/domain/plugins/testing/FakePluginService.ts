@@ -76,7 +76,9 @@ export class FakePluginService implements PluginService {
     this.calls.push(['removeRepo', id]);
     this.set({ repos: this.catalog.repos.filter((r) => r.id !== id) });
   };
-  refreshRepos = (force?: boolean) => this.act('refreshRepos', force);
+  refreshRepos = async (force?: boolean): Promise<void> => {
+    this.calls.push(['refreshRepos', force]);
+  };
   install = (id: string) => this.act('install', id);
   update = (id: string) => this.act('update', id);
   uninstall = (id: string) => this.act('uninstall', id);

@@ -357,6 +357,18 @@ export class PluginManager implements PluginService {
     return { id: r.lastInsertRowId, url, name: index.name, lastFetchedAt: this.now(), lastError: null };
   }
 
+  /**
+   * PLG-27: adds the rnyomi plugin repo once. The row starts without an index, which the next
+   * refresh fetches, so this works offline. Returns whether a row was added.
+   */
+  addDefaultRepo(url: string, name: string): boolean {
+    const normalized = normalizeRepoUrl(url, this.o.allowLocalHttp);
+    if (this.o.db.get('SELECT id FROM repo WHERE url = ?', [normalized])) return false;
+    this.o.db.run('INSERT INTO repo (url, name, lastFetchedAt) VALUES (?, ?, 0)', [normalized, name]);
+    this.changed();
+    return true;
+  }
+
   /** Removing a repo keeps its installed plugins; they stop getting updates. */
   removeRepo(repoId: number): void {
     this.o.db.run('DELETE FROM repo WHERE id = ?', [repoId]);
