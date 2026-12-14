@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Response
@@ -80,11 +82,11 @@ object SourceBridge {
    * on a page made without one. Only chapter pages come here; covers go through [cover],
    * because sources such as MangaDex parse `page.url` in `imageRequest`.
    */
-  suspend fun image(context: Context, id: String, pageUrl: String, imageUrl: String?, index: Int) = guard {
+  suspend fun image(context: Context, id: String, pageUrl: String, imageUrl: String?, index: Int, onProgress: ((Double) -> Unit)? = null) = guard {
     val s = src(id) as? HttpSource ?: throw MihonException("UNSUPPORTED", "not an HTTP source")
     val page = Page(index = index, url = pageUrl, imageUrl = imageUrl, musicKey = null)
     if (page.imageUrl.isNullOrEmpty()) page.imageUrl = s.getImageUrl(page)
-    cached(File(context.cacheDir, "mihon-images"), "$id\n${page.url}\n${page.imageUrl}") { s.getImage(page) }
+    cached(File(context.cacheDir, "mihon-images"), "$id\n${page.url}\n${page.imageUrl}", onProgress) { s.getImage(page) }
   }
 
   /**
@@ -97,14 +99,34 @@ object SourceBridge {
   }
 
   /** Pages and covers use separate folders, so browsing covers never evicts pages being read. */
-  private suspend fun cached(dir: File, key: String, fetch: suspend () -> Response): String {
+  private suspend fun cached(dir: File, key: String, onProgress: ((Double) -> Unit)? = null, fetch: suspend () -> Response): String {
     dir.mkdirs()
     val file = File(dir, sha1(key))
     if (!file.exists() || file.length() == 0L) {
       fetch().use { res ->
         if (!res.isSuccessful) throw HttpException(res.code)
         val tmp = File(dir, "${file.name}.part")
-        tmp.outputStream().use { out -> res.body.byteStream().copyTo(out) }
+        val total = res.body.contentLength()
+        res.body.byteStream().use { input ->
+          tmp.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            var read = 0L
+            var sent = -1L
+            while (true) {
+              currentCoroutineContext().ensureActive()
+              val n = input.read(buf)
+              if (n < 0) break
+              out.write(buf, 0, n)
+              read += n
+              // At most ~30 events per image: every 3 %.
+              if (onProgress != null && total > 0 && read * 100 / total >= sent + 3) {
+                sent = read * 100 / total
+                onProgress(read.toDouble() / total)
+              }
+            }
+          }
+        }
+        onProgress?.invoke(1.0)
         if (!tmp.renameTo(file)) throw IOException("could not save image")
       }
       trim(dir)

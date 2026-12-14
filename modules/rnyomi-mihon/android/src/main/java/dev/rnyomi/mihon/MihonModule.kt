@@ -40,6 +40,9 @@ class MihonModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RnyomiMihon")
 
+    // Download progress of a page image: { key, progress } with progress in 0..1.
+    Events("onImageProgress")
+
     Constants("supportedLibVersions" to ExtensionStore.SUPPORTED_LIB_VERSIONS.map { it.toString() })
 
     AsyncFunction("installed") Coroutine { ->
@@ -86,8 +89,13 @@ class MihonModule : Module() {
     AsyncFunction("details") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.details(id, manga) } }
     AsyncFunction("chapters") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.chapters(id, manga) } }
     AsyncFunction("pages") Coroutine { id: String, chapter: Map<String, Any?> -> io { SourceBridge.pages(id, chapter) } }
-    AsyncFunction("image") Coroutine { id: String, pageUrl: String, imageUrl: String?, index: Int ->
-      io { SourceBridge.image(context, id, pageUrl, imageUrl, index) }
+    AsyncFunction("image") Coroutine { id: String, pageUrl: String, imageUrl: String?, index: Int, progressKey: String? ->
+      io {
+        val report: ((Double) -> Unit)? = progressKey?.let { key ->
+          { p: Double -> sendEvent("onImageProgress", mapOf("key" to key, "progress" to p)) }
+        }
+        SourceBridge.image(context, id, pageUrl, imageUrl, index, report)
+      }
     }
 
     AsyncFunction("cover") Coroutine { id: String, url: String ->

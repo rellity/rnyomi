@@ -15,7 +15,13 @@ export interface PageImage {
 
 /** Turns a source page into something displayable (data layer: fetch, decrypt). */
 export interface PageImageLoader {
-  load(sourceId: string, page: PageInfo, signal?: AbortSignal): Promise<PageImage>;
+  load(sourceId: string, page: PageInfo, signal?: AbortSignal, onProgress?: (fraction: number) => void): Promise<PageImage>;
+}
+
+/** Live download progress (0..1) of reader pages; null when unknown. */
+export interface PageProgress {
+  get(page: ReaderPage): number | null;
+  subscribe(listener: () => void): () => void;
 }
 
 /** Downloaded chapters (DAT-05), implemented by the downloader. */
@@ -60,10 +66,10 @@ export class ChapterLoader {
     }
   }
 
-  async image(sourceId: string, page: ReaderPage, signal?: AbortSignal): Promise<PageImage> {
+  async image(sourceId: string, page: ReaderPage, signal?: AbortSignal, onProgress?: (fraction: number) => void): Promise<PageImage> {
     if (page.kind === 'local') return page.load();
     try {
-      return await this.o.images.load(sourceId, page.info, signal);
+      return await this.o.images.load(sourceId, page.info, signal, onProgress);
     } catch (e) {
       throw toSourceError(e);
     }

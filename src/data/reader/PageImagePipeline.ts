@@ -66,11 +66,11 @@ export class PageImagePipeline implements PageImageLoader {
     private readonly fetchBytes: FetchBytes,
   ) {}
 
-  async load(sourceId: string, page: PageInfo, signal?: AbortSignal): Promise<PageImage> {
+  async load(sourceId: string, page: PageInfo, signal?: AbortSignal, onProgress?: (fraction: number) => void): Promise<PageImage> {
     const source = this.sources.get(sourceId);
     const resolved = page.imageUrl
       ? { imageUrl: page.imageUrl, headers: page.headers, transform: page.transform }
-      : await source.resolvePage(page, { signal });
+      : await source.resolvePage(page, { signal, ...(onProgress ? { onProgress } : {}) });
     const req = await source.getImageRequest(
       { imageUrl: resolved.imageUrl, ...(resolved.headers ? { headers: resolved.headers } : {}) },
       { signal },

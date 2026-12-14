@@ -87,7 +87,9 @@ export interface RnyomiMihonModule {
   chapters(id: string, manga: { url: string; title: string }): Promise<NativeChapter[]>;
   pages(id: string, chapter: { url: string; name: string }): Promise<NativePage[]>;
   /** Fetches an image through the source's client; returns a file:// URI. */
-  image(id: string, pageUrl: string, imageUrl: string | null, index: number): Promise<string>;
+  image(id: string, pageUrl: string, imageUrl: string | null, index: number, progressKey?: string | null): Promise<string>;
+  /** `onImageProgress` fires while `image` downloads, for calls given a progress key. */
+  addListener?(event: 'onImageProgress', listener: (e: { key: string; progress: number }) => void): { remove(): void };
   /** Fetches a cover with a plain GET on the source's client and headers; returns a file:// URI. */
   cover(id: string, url: string): Promise<string>;
   webUrl(id: string, mangaUrl: string): Promise<string | null>;

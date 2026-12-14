@@ -290,6 +290,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
       <PageView
         page={item.page}
         load={load}
+        progress={rc.progress}
         width={pageW}
         height={size!.height}
         webtoon={webtoon}

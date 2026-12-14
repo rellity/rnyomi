@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View, type ImageURISource } from 'react-native';
 
 import { croppedLayout, NO_CROP, needsSlicing, type Crop, type Half } from '../../../domain/reader/display';
 import { tileRects } from '../../../domain/reader/layout';
-import type { PageImage, PageTools, ReaderPage } from '../../../domain/reader/pages';
+import type { PageImage, PageProgress, PageTools, ReaderPage } from '../../../domain/reader/pages';
 import { SourceError } from '../../../domain/sources/errors';
 import { Button, Text } from '../../../ui/components';
 import { spacing } from '../../../ui/theme/tokens';
@@ -41,6 +41,7 @@ export function PageView({
   knownSize,
   onSize,
   onAnalysis,
+  progress,
 }: {
   page: ReaderPage;
   load: (p: ReaderPage) => Promise<PageImage>;
@@ -66,8 +67,15 @@ export function PageView({
   /** Natural size, once known (dual-page split). */
   onSize?: (w: number, h: number) => void;
   onAnalysis?: (a: { background: string }) => void;
+  /** Download progress shared with preloads (Mihon pages report it natively). */
+  progress?: PageProgress;
 }) {
   const { t } = useTranslation();
+  const subscribeProgress = progress?.subscribe ?? noSubscribe;
+  const fetched = useSyncExternalStore(subscribeProgress, () => progress?.get(page) ?? null);
+  // URL pages download inside the image view: its own progress, until it has drawn.
+  const [shown, setShown] = useState<string | null>(null);
+  const [viewProgress, setViewProgress] = useState<{ key: string; f: number } | null>(null);
   const key = page.kind === 'local' ? page.key : `${page.info.imageUrl ?? page.info.pageUrl}#${page.index}`;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Loaded>({ key, status: 'loading' });
@@ -131,7 +139,7 @@ export function PageView({
     return (
       <View accessibilityLabel={label} style={{ width, height: webtoon ? height * 0.8 : height, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
         {current.status === 'loading' ? (
-          <ActivityIndicator testID={`page-loading-${pageNumber}`} color="#888" />
+          <PageLoading testID={`page-loading-${pageNumber}`} pageNumber={pageNumber} progress={fetched} />
         ) : (
           <PageError error={current.error} sourceName={sourceName} onRetry={() => { setState({ key, status: 'loading' }); setAttempt((a) => a + 1); }} onOpenWebView={onOpenWebView} pageNumber={pageNumber} />
         )}
@@ -140,7 +148,32 @@ export function PageView({
   }
 
   const img = current.image;
+  const remote = /^https?:/i.test(img.uri);
+  const onProgress = (e: { nativeEvent: { loaded: number; total: number } }) => {
+    const { loaded, total } = e.nativeEvent;
+    if (!total) return;
+    const f = Math.round((loaded / total) * 100) / 100;
+    if (viewProgress?.key !== key || viewProgress.f !== f) setViewProgress({ key, f });
+  };
+  /**
+   * Overlays the loading view on a remote image until it has drawn. The wrapper stays once
+   * it has drawn, so the image isn't remounted (and fetched again) when the overlay goes.
+   */
+  const withLoading = (el: ReactElement): ReactElement =>
+    remote ? (
+      <View>
+        {el}
+        {shown !== key ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <PageLoading pageNumber={pageNumber} progress={viewProgress?.key === key ? viewProgress.f : null} />
+          </View>
+        ) : null}
+      </View>
+    ) : (
+      el
+    );
   const onLoad = (e: { nativeEvent: { source: { width: number; height: number } } }) => {
+    setShown(key);
     const s = e.nativeEvent.source;
     if (s.width && s.height) {
       setRatio(s.height / s.width);
@@ -195,27 +228,29 @@ export function PageView({
   const cropped = pageCrop !== NO_CROP && (pageCrop.left || pageCrop.top || pageCrop.right || pageCrop.bottom);
   if (size && (half || cropped)) {
     const l = croppedLayout(size.w, size.h, pageCrop, width, height, half, webtoon ? 'width' : 'contain');
-    return (
+    return withLoading(
       <View accessibilityLabel={label} style={{ width, height: webtoon ? l.frameH : height, alignItems: 'center', justifyContent: 'center' }}>
         <View testID={`page-frame-${pageNumber}${half ? `-${half}` : ''}`} style={{ width: l.frameW, height: l.frameH, overflow: 'hidden' }}>
-          <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onError={onError} />
+          <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
         </View>
-      </View>
+      </View>,
     );
   }
 
   if (webtoon) {
-    return <Image testID={`page-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onError={onError} />;
+    return withLoading(
+      <Image testID={`page-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onProgress={onProgress} onError={onError} />,
+    );
   }
 
   // Paged scale types. Fit width / smart fit on tall pages scroll vertically.
   const tall = ratio !== null && width * ratio > height;
   const scrollTall = (scaleType === 'fit_width' || (scaleType === 'smart_fit' && tall)) && ratio !== null;
   if (scrollTall) {
-    return (
+    return withLoading(
       <ScrollView style={{ width, height }} accessibilityLabel={label}>
-        <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onError={onError} />
-      </ScrollView>
+        <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
+      </ScrollView>,
     );
   }
   // Fit height on a page wider than the screen: scroll sideways, starting at reader.zoomStart.
@@ -230,7 +265,7 @@ export function PageView({
       </ScrollView>
     );
   }
-  return (
+  return withLoading(
     <View style={{ width, height }} accessibilityLabel={label}>
       <Image
         testID={`page-image-${pageNumber}`}
@@ -238,8 +273,38 @@ export function PageView({
         style={StyleSheet.absoluteFill}
         resizeMode={scaleType === 'original' ? 'center' : scaleType === 'fit_height' ? 'cover' : 'contain'}
         onLoad={onLoad}
+        onProgress={onProgress}
         onError={onError}
       />
+    </View>,
+  );
+}
+
+const noSubscribe = () => () => {};
+
+/** Page number with a download bar and percentage once known, a spinner before. */
+function PageLoading({ pageNumber, progress, testID }: { pageNumber: number; progress: number | null; testID?: string }) {
+  const { t } = useTranslation();
+  const pct = progress === null ? null : Math.round(progress * 100);
+  return (
+    <View
+      testID={testID}
+      accessibilityRole="progressbar"
+      accessibilityLabel={t('reader.pageLabel', { page: pageNumber })}
+      accessibilityValue={pct === null ? undefined : { min: 0, max: 100, now: pct }}
+      style={{ alignItems: 'center', gap: spacing.md }}
+    >
+      <Text style={{ color: '#9A9A9A', fontSize: 28, fontWeight: '700' }}>{pageNumber}</Text>
+      {pct === null ? (
+        <ActivityIndicator color="#9A9A9A" />
+      ) : (
+        <View style={{ alignItems: 'center', gap: spacing.xs }}>
+          <View style={{ width: 140, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF22', overflow: 'hidden' }}>
+            <View style={{ width: `${pct}%`, height: 4, backgroundColor: '#B4A8FF' }} />
+          </View>
+          <Text variant="caption" style={{ color: '#9A9A9A' }}>{`${pct}%`}</Text>
+        </View>
+      )}
     </View>
   );
 }

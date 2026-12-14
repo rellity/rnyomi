@@ -161,6 +161,42 @@ function unpackPage(pageUrl: string): [string, string | null] {
   }
 }
 
+/**
+ * Routes the native `onImageProgress` events to the call that asked for them. One
+ * subscription per native module, opened while any download wants progress.
+ */
+class ProgressHub {
+  private next = 0;
+  private readonly waiting = new Map<string, (fraction: number) => void>();
+  private sub: { remove(): void } | null = null;
+
+  constructor(private readonly native: RnyomiMihonModule) {}
+
+  open(listener: (fraction: number) => void): { key: string; close(): void } | null {
+    if (!this.native.addListener) return null;
+    const key = `p${++this.next}`;
+    this.waiting.set(key, listener);
+    this.sub ??= this.native.addListener('onImageProgress', (e) => this.waiting.get(e.key)?.(e.progress));
+    return {
+      key,
+      close: () => {
+        this.waiting.delete(key);
+        if (!this.waiting.size) {
+          this.sub?.remove();
+          this.sub = null;
+        }
+      },
+    };
+  }
+}
+
+const hubs = new WeakMap<RnyomiMihonModule, ProgressHub>();
+const hubFor = (native: RnyomiMihonModule) => {
+  let h = hubs.get(native);
+  if (!h) hubs.set(native, (h = new ProgressHub(native)));
+  return h;
+};
+
 export class MihonSource implements Source {
   private readonly nativeId: string;
   private readonly filterTypes = new Map<string, NativeFilter['type']>();
@@ -230,7 +266,12 @@ export class MihonSource implements Source {
 
   async resolvePage(page: PageInfo, opts?: CallOptions): Promise<ResolvedPage> {
     const [url, imageUrl] = page.pageUrl ? unpackPage(page.pageUrl) : ['', page.imageUrl ?? null];
-    return { imageUrl: await this.call(() => this.native.image(this.nativeId, url, imageUrl, page.index), opts) };
+    const progress = opts?.onProgress ? hubFor(this.native).open(opts.onProgress) : null;
+    try {
+      return { imageUrl: await this.call(() => this.native.image(this.nativeId, url, imageUrl, page.index, progress?.key ?? null), opts) };
+    } finally {
+      progress?.close();
+    }
   }
 
   async getImageRequest(page: ResolvedPage, opts?: CallOptions): Promise<HttpRequestSpec> {

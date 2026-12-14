@@ -6,7 +6,7 @@
 import type { Chapter, ChapterFilter, LibraryRepository, Series } from '../library/types';
 import { SourceError, toSourceError } from '../sources/errors';
 import type { ReaderMode } from '../settings/registry';
-import type { ChapterLoader, PageImage, ReaderPage } from './pages';
+import type { ChapterLoader, PageImage, PageProgress, ReaderPage } from './pages';
 import type { ProgressTracker } from './ProgressTracker';
 import { adjacentChapter, effectiveMode, preloadOrder, startPage } from './rules';
 
@@ -65,6 +65,8 @@ export class ReaderController {
   private abort = new AbortController();
   private pageLists = new Map<number, Promise<ReaderPage[]>>();
   private images = new Map<string, Promise<PageImage>>();
+  private progressByKey = new Map<string, number>();
+  private progressListeners = new Set<() => void>();
   private closed = false;
 
   constructor(private readonly o: ReaderControllerOptions) {}
@@ -200,14 +202,37 @@ export class ReaderController {
   /** Page image, cached per page for this reader instance; failures are not cached (RDR-09 retry). */
   image(page: ReaderPage): Promise<PageImage> {
     const sourceId = this.state.series?.sourceId ?? '';
-    const key = page.kind === 'local' ? `local:${page.key}` : `${sourceId}:${page.info.imageUrl ?? page.info.pageUrl ?? ''}:${page.index}`;
+    const key = this.imageKey(page);
     let p = this.images.get(key);
     if (!p) {
-      p = this.o.loader.image(sourceId, page, this.abort.signal);
+      p = this.o.loader.image(sourceId, page, this.abort.signal, (f) => this.setProgress(key, f));
       this.images.set(key, p);
-      p.catch(() => this.images.delete(key));
+      p.catch(() => {
+        this.images.delete(key);
+        this.setProgress(key, null);
+      });
     }
     return p;
+  }
+
+  /** Download progress of pages, for the loading view (shared by preloads and the page shown). */
+  readonly progress: PageProgress = {
+    get: (page) => this.progressByKey.get(this.imageKey(page)) ?? null,
+    subscribe: (l) => {
+      this.progressListeners.add(l);
+      return () => this.progressListeners.delete(l);
+    },
+  };
+
+  private imageKey(page: ReaderPage): string {
+    const sourceId = this.state.series?.sourceId ?? '';
+    return page.kind === 'local' ? `local:${page.key}` : `${sourceId}:${page.info.imageUrl ?? page.info.pageUrl ?? ''}:${page.index}`;
+  }
+
+  private setProgress(key: string, f: number | null): void {
+    if (f === null) this.progressByKey.delete(key);
+    else this.progressByKey.set(key, Math.max(0, Math.min(1, f)));
+    this.progressListeners.forEach((l) => l());
   }
 
   /** RDR-01: save the per-series mode (null = reset to default). */
@@ -240,5 +265,6 @@ export class ReaderController {
     this.abort.abort();
     this.closed = true;
     this.listeners.clear();
+    this.progressListeners.clear();
   }
 }

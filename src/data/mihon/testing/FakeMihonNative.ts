@@ -87,8 +87,20 @@ export class FakeMihonNative implements RnyomiMihonModule {
     ];
   }
 
-  async image(id: string, pageUrl: string, imageUrl: string | null, index: number) {
+  private progressListeners = new Set<(e: { key: string; progress: number }) => void>();
+
+  addListener(_event: 'onImageProgress', listener: (e: { key: string; progress: number }) => void) {
+    this.progressListeners.add(listener);
+    return { remove: () => void this.progressListeners.delete(listener) };
+  }
+
+  get progressSubscribers() {
+    return this.progressListeners.size;
+  }
+
+  async image(id: string, pageUrl: string, imageUrl: string | null, index: number, progressKey?: string | null) {
     this.rec('image', id, pageUrl, imageUrl, index);
+    if (progressKey) for (const p of [0.25, 1]) this.progressListeners.forEach((l) => l({ key: progressKey, progress: p }));
     return `file:///cache/mihon-images/${encodeURIComponent(`${pageUrl}|${imageUrl ?? ''}`)}`;
   }
 

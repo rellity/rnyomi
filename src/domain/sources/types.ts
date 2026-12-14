@@ -126,6 +126,8 @@ export interface SourceInfo {
 /** Calls accept an AbortSignal so callers can cancel (PLG-16, BRW-06). */
 export interface CallOptions {
   signal?: AbortSignal;
+  /** Download progress of an image, 0..1, where the source can report it. */
+  onProgress?: (fraction: number) => void;
 }
 
 export interface Source {

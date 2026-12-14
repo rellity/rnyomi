@@ -75,6 +75,17 @@ describe('@req MHN-05 images through the native client', () => {
     expect(await source.getImageRequest(r0)).toEqual({ url: r0.imageUrl });
   });
 
+  it('reports download progress of a page and unsubscribes after', async () => {
+    const { native, source } = setup();
+    const pages = await source.getPages({ url: '/c/1' });
+    const seen: number[] = [];
+    await source.resolvePage(pages[0]!, { onProgress: (f) => seen.push(f) });
+    expect(seen).toEqual([0.25, 1]);
+    expect(native.progressSubscribers).toBe(0);
+    await source.resolvePage(pages[1]!);
+    expect(native.calls.at(-1)!.args).toEqual(['9124545289113350724', '/p/2', null, 1]);
+  });
+
   it('fetches covers natively too', async () => {
     const { native, source } = setup();
     const req = await source.getImageRequest({ imageUrl: 'https://c.test/1.jpg' });
