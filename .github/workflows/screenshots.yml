@@ -19,17 +19,52 @@ jobs:
   emulator:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Download the latest release APK
+      # The release APK is arm64 only, and React Native can't load its libraries on an x86_64
+      # emulator, so this builds the same release commit for x86_64.
+      - name: Check out the latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --pattern '*.apk' --output app.apk
-          gh release view --json tagName --jq .tagName > tag.txt
-          cat tag.txt
+          TAG=$(gh release view --json tagName --jq .tagName)
+          echo "$TAG" > /tmp/tag.txt
+          git checkout -q "$TAG"
+          git log -1 --oneline
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build an x86_64 release APK
+        env:
+          EXPO_OFFLINE: '1'
+          NODE_ENV: production
+        run: |
+          npm ci
+          npx expo prebuild --platform android --no-install --clean
+          (cd android && ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=x86_64 \
+            -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64 \
+            -Porg.gradle.java.installations.auto-download=false \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g")
+          cp android/app/build/outputs/apk/release/app-release.apk app.apk
+          # The scripts come from main, so they're there whichever commit was built.
+          git checkout -q origin/main -- .github/scripts
 
       - name: Enable KVM
         run: |
@@ -40,7 +75,6 @@ jobs:
       - name: Run on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # An Android 14 Google APIs image: it runs the arm64 APK through ARM translation.
           api-level: 34
           target: google_apis
           arch: x86_64
@@ -50,13 +84,13 @@ jobs:
 
       - name: Publish to the screenshots branch
         run: |
-          TAG=$(cat tag.txt)
+          TAG=$(cat /tmp/tag.txt)
           mv shots /tmp/shots
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout --orphan screenshots
+          git checkout -q --orphan screenshots
           git rm -rfq .
-          rm -rf ./*
+          git clean -fdxq
           cp -r /tmp/shots/. .
           git add -A
           git commit -qm "screenshots of $TAG"
