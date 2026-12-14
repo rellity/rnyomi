@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
@@ -43,14 +45,14 @@ object SourceBridge {
 
   suspend fun details(id: String, manga: Map<String, Any?>) = guard {
     val m = toManga(manga)
-    val update = src(id).getMangaUpdate(m, emptyList(), fetchDetails = true, fetchChapters = false)
+    val update = oneAtATime(id, m.url) { src(id).getMangaUpdate(m, emptyList(), fetchDetails = true, fetchChapters = false) }
     mangaMap(update.manga())
   }
 
   suspend fun chapters(id: String, manga: Map<String, Any?>) = guard {
     val s = src(id)
     val m = toManga(manga)
-    val update = s.getMangaUpdate(m, emptyList(), fetchDetails = false, fetchChapters = true)
+    val update = oneAtATime(id, m.url) { s.getMangaUpdate(m, emptyList(), fetchDetails = false, fetchChapters = true) }
     update.chapters().map { c ->
       (s as? HttpSource)?.prepareNewChapter(c, m)
       chapterMap(c)
@@ -115,6 +117,30 @@ object SourceBridge {
     val files = dir.listFiles() ?: return
     if (files.size <= 400) return
     files.sortedBy { it.lastModified() }.take(files.size - 300).forEach { it.delete() }
+  }
+
+  // ---- one update per manga ----------------------------------------------------
+
+  private class UpdateLock {
+    val mutex = Mutex()
+    var users = 0
+  }
+
+  private val updateLocks = HashMap<String, UpdateLock>()
+
+  /**
+   * Sources refuse a second `getMangaUpdate` for a manga while one runs ("must not be called
+   * concurrently for same manga"), and the details screen asks for details and chapters at
+   * once. Calls for the same manga wait their turn; other manga run in parallel.
+   */
+  internal suspend fun <T> oneAtATime(id: String, url: String, block: suspend () -> T): T {
+    val key = "$id\n$url"
+    val lock = synchronized(updateLocks) { updateLocks.getOrPut(key) { UpdateLock() }.also { it.users++ } }
+    try {
+      return lock.mutex.withLock { block() }
+    } finally {
+      synchronized(updateLocks) { if (--lock.users == 0) updateLocks.remove(key) }
+    }
   }
 
   // ---- mapping ---------------------------------------------------------------
