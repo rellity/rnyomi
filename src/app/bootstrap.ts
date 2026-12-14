@@ -8,6 +8,7 @@ import { ExpoBundleStore } from '../data/plugins/expoBundleStore';
 import { HttpClient } from '../data/plugins/host/http';
 import { ExpoSecretStore } from '../data/plugins/expoSecretStore';
 import { PluginHost } from '../data/plugins/PluginHost';
+import { withBuiltinRepo } from '../data/plugins/builtin/builtinRepo';
 import { PluginManager } from '../data/plugins/PluginManager';
 import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
@@ -61,7 +62,7 @@ export function createServices(db: Database): Services {
     db,
     host,
     bundles,
-    fetch: (...args) => fetch(...args),
+    fetch: withBuiltinRepo((...args) => fetch(...args)), // plugins/ ships inside the app
     hostVersion: APP_VERSION,
     allowLocalHttp: __DEV__,
     refreshHours: () => settings.get('browse.repoRefreshHours'),

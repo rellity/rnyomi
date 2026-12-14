@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, TextInput, View } from 'react-native';
 
-import { Button, Screen, SwitchRow, Text } from '../../../ui/components';
+import { BUILTIN_REPO_URL } from '../../../domain/plugins/builtin';
+import { Button, ListRow, Screen, SwitchRow, Text } from '../../../ui/components';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../../../ui/theme/tokens';
 import { describeError, type UserError } from '../../shared/errors';
@@ -70,6 +71,13 @@ export function AddRepoScreen({ route, navigation }: RootScreenProps<'AddRepo'>)
             typography.body,
             { color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, minHeight: minTouch, paddingHorizontal: spacing.md },
           ]}
+        />
+        <ListRow
+          testID="repo-builtin"
+          leading="puzzle-outline"
+          title={t('addRepo.builtin.title')}
+          subtitle={t('addRepo.builtin.subtitle')}
+          onPress={() => setUrl(BUILTIN_REPO_URL)}
         />
         {error ? (
           <View accessibilityRole="alert" style={{ gap: spacing.xs }}>

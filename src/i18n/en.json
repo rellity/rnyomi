@@ -196,6 +196,8 @@
   "repos.error": "Couldn't load: {{reason}}",
   "repos.fetched": "Updated {{date}}",
   "addRepo.hint": "Enter the address of a repo index (https://…/index.json).",
+  "addRepo.builtin.title": "rnyomi built-in repo",
+  "addRepo.builtin.subtitle": "Plugins that ship with the app. Tap to fill in its address.",
   "addRepo.urlLabel": "Repo URL",
   "addRepo.add": "Add repo",
   "addRepo.adding": "Checking…",
