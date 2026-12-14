@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,16 +25,54 @@ function IconButton({ icon, label, onPress, disabled, testID }: { icon: keyof ty
   );
 }
 
-/** Page slider "1 … N" (mirrored in RTL). */
-function PageSlider({ page, total, rtl, onSeek }: { page: number; total: number; rtl: boolean; onSeek: (i: number) => void }) {
+/** How far each shown page has loaded (0..1); the bar redraws when it changes. */
+export interface PageLoadState {
+  get(index: number): number;
+  subscribe(listener: () => void): () => void;
+}
+
+const SEG_CURRENT = '#B4A8FF';
+const SEG_LOADED = 'rgba(255,255,255,0.85)';
+const SEG_EMPTY = 'rgba(255,255,255,0.18)';
+
+/** Redraws on load-state changes, at most once per frame (downloads report often). */
+function useLoadVersion(state: PageLoadState | undefined): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (!state) return;
+    let frame: ReturnType<typeof requestAnimationFrame> | null = null;
+    const unsubscribe = state.subscribe(() => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        setVersion((v) => v + 1);
+      });
+    });
+    return () => {
+      unsubscribe();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [state]);
+  return version;
+}
+
+/**
+ * Page bar "1 … N" as one segment per page (mirrored in RTL): the current page
+ * is purple, loaded pages white, the rest grey (a downloading page fills up).
+ * Tap or drag to seek.
+ */
+function PageSlider({ page, total, rtl, onSeek, loaded }: { page: number; total: number; rtl: boolean; onSeek: (i: number) => void; loaded?: PageLoadState }) {
   const { t } = useTranslation();
   const [w, setW] = useState(1);
-  const frac = total > 1 ? page / (total - 1) : 0;
+  useLoadVersion(loaded);
   const seek = (e: GestureResponderEvent) => {
     let f = Math.min(1, Math.max(0, e.nativeEvent.locationX / w));
     if (rtl) f = 1 - f;
-    onSeek(Math.round(f * (total - 1)));
+    onSeek(Math.min(total - 1, Math.floor(f * total)));
   };
+  // Gaps shrink as pages get many, so long chapters still fit.
+  const gap = total <= 30 ? 3 : total <= 80 ? 2 : total <= 160 ? 1 : 0;
+  const round = total <= 60 ? 2 : 1;
   return (
     <View
       testID="page-slider"
@@ -47,10 +85,19 @@ function PageSlider({ page, total, rtl, onSeek }: { page: number; total: number;
       onStartShouldSetResponder={() => true}
       onResponderGrant={seek}
       onResponderMove={seek}
-      style={{ flex: 1, height: 48, justifyContent: 'center' }}
+      style={{ flex: 1, height: 48, justifyContent: 'center', paddingHorizontal: spacing.xs }}
     >
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: '#555' }}>
-        <View style={{ position: 'absolute', [rtl ? 'right' : 'left']: 0, width: `${frac * 100}%`, height: 4, borderRadius: 2, backgroundColor: '#9b8cff' }} />
+      <View pointerEvents="none" style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', height: 14, gap }}>
+        {Array.from({ length: total }, (_, i) => {
+          // The current page stays easy to spot even when segments are a few pixels wide.
+          if (i === page) return <View key={i} testID={`page-seg-${i}-current`} style={{ flex: 1, minWidth: 6, height: 14, borderRadius: 3, backgroundColor: SEG_CURRENT }} />;
+          const f = Math.max(0, Math.min(1, loaded?.get(i) ?? 0));
+          return (
+            <View key={i} testID={`page-seg-${i}-${f >= 1 ? 'loaded' : 'empty'}`} style={{ flex: 1, height: 6, borderRadius: round, backgroundColor: f >= 1 ? SEG_LOADED : SEG_EMPTY, overflow: 'hidden' }}>
+              {f > 0 && f < 1 ? <View style={{ position: 'absolute', top: 0, bottom: 0, [rtl ? 'right' : 'left']: 0, width: `${f * 100}%`, backgroundColor: SEG_LOADED }} /> : null}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -74,6 +121,7 @@ export function ReaderOverlay({
   onSeek,
   onPrevChapter,
   onNextChapter,
+  loaded,
 }: {
   title: string;
   chapterName: string;
@@ -92,6 +140,8 @@ export function ReaderOverlay({
   onSeek: (i: number) => void;
   onPrevChapter: () => void;
   onNextChapter: () => void;
+  /** Load state of each shown page, for the page bar. */
+  loaded?: PageLoadState;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -116,7 +166,7 @@ export function ReaderOverlay({
       <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: insets.bottom, backgroundColor: BAR }}>
         <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', paddingHorizontal: spacing.sm }}>
           <IconButton testID="reader-prev-chapter" icon={rtl ? 'skip-next' : 'skip-previous'} label={t('reader.prevChapterButton')} disabled={!hasPrev} onPress={onPrevChapter} />
-          <PageSlider page={Math.min(Math.max(page, 0), Math.max(0, total - 1))} total={total} rtl={rtl} onSeek={onSeek} />
+          <PageSlider page={Math.min(Math.max(page, 0), Math.max(0, total - 1))} total={total} rtl={rtl} onSeek={onSeek} {...(loaded ? { loaded } : {})} />
           <IconButton testID="reader-next-chapter" icon={rtl ? 'skip-previous' : 'skip-next'} label={t('reader.nextChapterButton')} disabled={!hasNext} onPress={onNextChapter} />
         </View>
         <Text style={{ color: '#ddd', textAlign: 'center', paddingBottom: spacing.sm }}>{t('reader.pageOf', { page: Math.min(Math.max(page, 0), total - 1) + 1, total })}</Text>

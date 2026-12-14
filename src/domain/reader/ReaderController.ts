@@ -250,6 +250,11 @@ export class ReaderController {
       p = this.o.loader.image(sourceId, page, this.abort.signal, (f) => this.setProgress(key, f));
       this.images.set(key, p);
       this.imageOwner.set(key, { chapterId, index: page.index });
+      // Loaded pages read as complete (the reader's page bar shows them as loaded).
+      p.then(
+        () => this.images.get(key) === p && this.setProgress(key, 1),
+        () => undefined,
+      );
       p.catch(() => {
         this.images.delete(key);
         this.imageOwner.delete(key);
@@ -259,7 +264,7 @@ export class ReaderController {
     return p;
   }
 
-  /** Download progress of pages, for the loading view (shared by preloads and the page shown). */
+  /** Download progress of pages (1 once loaded), for the loading view and the page bar. */
   readonly progress: PageProgress = {
     get: (page) => this.progressByKey.get(this.imageKey(page)) ?? null,
     subscribe: (l) => {

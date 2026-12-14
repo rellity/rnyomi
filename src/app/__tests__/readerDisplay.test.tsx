@@ -99,6 +99,25 @@ describe('@req RDR-21 stitch pages', () => {
   });
 });
 
+describe('segmented page bar', () => {
+  it('one segment per page: current, loaded and not yet loaded; tap seeks', async () => {
+    await reader({ 'reader.preloadCount': 2 });
+    await tapAt('page-zoom-1', 150, 300);
+    // Page 1 shown, pages 2–3 preloaded, 4–5 not yet.
+    expect(screen.getByTestId('page-seg-0-current')).toBeTruthy();
+    expect(screen.getByTestId('page-seg-1-loaded')).toBeTruthy();
+    expect(screen.getByTestId('page-seg-2-loaded')).toBeTruthy();
+    expect(screen.getByTestId('page-seg-3-empty')).toBeTruthy();
+    expect(screen.getByTestId('page-seg-4-empty')).toBeTruthy();
+    const bar = screen.getByTestId('page-slider');
+    await act(() => fireEvent(bar, 'layout', { nativeEvent: { layout: { width: 200, height: 48 } } }));
+    await act(() => fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: 150 } }));
+    await act(flush);
+    expect(screen.getByTestId('page-seg-3-current')).toBeTruthy();
+    expect(screen.getByText('4 / 5')).toBeTruthy();
+  });
+});
+
 describe('fullscreen hides the system bars', () => {
   it('hides them while reading, shows them with the menu and on leaving', async () => {
     const { h, view } = await reader();

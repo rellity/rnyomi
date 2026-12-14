@@ -24,7 +24,7 @@ import type { RootScreenProps } from '../../shared/navigation';
 import { useServices, useSetting } from '../../shared/services';
 import { PageView } from '../components/PageView';
 import { StitchedPages } from '../components/StitchedPages';
-import { ReaderOverlay } from '../components/ReaderOverlay';
+import { ReaderOverlay, type PageLoadState } from '../components/ReaderOverlay';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
 import { TransitionView } from '../components/TransitionView';
 import { ZoomableView, type EdgeDir } from '../components/ZoomableView';
@@ -156,10 +156,12 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
 
   // The pager position (items include transitions and split halves).
   const posRef = useRef(-1);
+  // Seeking with the page bar keeps the menu open (the list scrolls after the seek, too).
+  const seekingUntil = useRef(0);
   const pageChanged = (position: number) => {
     posRef.current = position;
     const page = pageOfPosition(position);
-    if (page !== st.page) setOverlay(false); // RDR-03
+    if (page !== st.page && Date.now() > seekingUntil.current) setOverlay(false); // RDR-03
     rc.setPage(page);
   };
 
@@ -298,6 +300,24 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   // RDR-21: page numbers count stitched pages (with 2, pages 1–2 are page 1).
   const shownTotal = stitch ? items.length - 2 : total;
   const shownPage = (page: number) => (stitch && page >= 0 ? positionOfPage(Math.min(page, total - 1)) - 1 : page);
+  // The page bar's load state per shown page (a stitched page is loaded when all its slices are).
+  const shownGroups = useMemo(
+    () =>
+      stitch
+        ? items.flatMap((it) => (it.kind === 'page' ? [st.pages.slice(it.page.index, (it.last ?? it.page.index) + 1)] : []))
+        : st.pages.map((p) => [p]),
+    [items, st.pages, stitch],
+  );
+  const loadState = useMemo<PageLoadState>(
+    () => ({
+      get: (i) => {
+        const group = shownGroups[i];
+        return group?.length ? Math.min(...group.map((p) => rc.progress.get(p) ?? 0)) : 0;
+      },
+      subscribe: rc.progress.subscribe,
+    }),
+    [shownGroups, rc],
+  );
   const pageOfShown = (i: number) => {
     const it = items[i + 1];
     return stitch && it?.kind === 'page' ? it.page.index : i;
@@ -502,7 +522,11 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
           onBookmark={() => rc.setBookmark(!st.chapter!.bookmark)}
           {...(tools && st.page >= 0 && st.page < total ? { onShare: () => void share() } : {})}
           onSettings={() => setSheet(true)}
-          onSeek={(i) => goTo(positionOfPage(pageOfShown(i)), false)}
+          onSeek={(i) => {
+            seekingUntil.current = Date.now() + 800;
+            goTo(positionOfPage(pageOfShown(i)), false);
+          }}
+          loaded={loadState}
           onPrevChapter={() => void rc.goChapter(-1)}
           onNextChapter={() => void rc.goChapter(1)}
         />
