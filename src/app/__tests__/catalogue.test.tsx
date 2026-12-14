@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 
 import { SourceError } from '../../domain/sources/errors';
 import { CatalogueScreen } from '../../features/browse/screens/CatalogueScreen';
@@ -179,5 +179,18 @@ describe('@req PLG-12 filter sheet', () => {
       { key: 'sort', value: { value: 'pop', ascending: false } },
       { key: 'genre', value: [{ key: 'a', value: 'include' }, { key: 'b', value: false }] },
     ]);
+  });
+});
+
+describe('@req NFR-17 insecure source indicator', () => {
+  it('shows a warning for http sources only', async () => {
+    const h = makeServices();
+    h.addSource('plain', { id: 'plain', name: 'Plain', baseUrl: 'http://plain.test' });
+    h.addSource('tls', { id: 'tls', name: 'Tls', baseUrl: 'https://tls.test' });
+    await renderScreen(h, CatalogueScreen, 'Catalogue', { sourceId: 'plain' });
+    expect(screen.getByTestId('insecure')).toBeTruthy();
+    await act(() => cleanup());
+    await renderScreen(h, CatalogueScreen, 'Catalogue', { sourceId: 'tls' });
+    expect(screen.queryByTestId('insecure')).toBeNull();
   });
 });

@@ -87,3 +87,55 @@ Deviations and gaps:
   - a cover from the first page of an archive-only series is not generated (`cover.*` or a folder chapter's first image is used).
 - **DAT-10:** covers are persisted when added to the library, but not removed when a series leaves the library.
 - **NFR-03 and NFR-13:** offline behaviour is covered by tests (downloaded and local chapters read with no source calls). The 300 ms open budget is unmeasured.
+
+## M5 — Hardening
+Delivered:
+- **Security:**
+  - NFR-16: seeded fuzzing of the sandbox bridge (`fuzz.test.ts`). It covers random method bodies and arguments, deep recursion, cyclic and huge values, malformed DTOs and throwing proxies. Every call settles with a value or a typed `SourceError`, and the sandbox keeps answering. CI runs 60 iterations; run longer with `FUZZ_ITERATIONS=…` and `FUZZ_SEED=…` (300 passed locally).
+  - NFR-17: catalogues of `http://` sources show an *insecure connection* marker.
+  - NFR-18: plugin `secret` prefs are stored through `expo-secure-store` (Android Keystore-backed). The plugin prefs table holds only a marker, and uninstalling deletes the secrets.
+  - NFR-19: the WebView has file and content access off, no popups or new windows, no mixed content, and no JS bridge.
+- **Quality:**
+  - NFR-14: a test checks that every pressable control on the library, details, history and reader screens has an accessible label.
+  - NFR-15: a test checks that every literal `t()` key exists in `en.json`, and a pseudo-locale test shows that screens render only translated strings.
+- **Fixes:**
+  - Switching reader mode keeps the current page (RDR-02).
+  - Downloads interrupted mid-chapter return to `queued` at the next start (NFR-10).
+- **Gates added to `npm run ci`:**
+  - `test:coverage` (NFR-23): Jest coverage floors. domain/ is held at ≥ 85 % statements and ≥ 90 % lines; data/ at ≥ 80 % statements and ≥ 83 % lines.
+  - `check:trace`: now **fails** if any requirement whose acceptance level includes U or I has no tagged test. It lists the device, E2E, manual and performance IDs it cannot check.
+  - `check:apk` (NFR-09): a 40 MB limit. It is skipped when no APK exists and is strict when given a path.
+
+## Final report (end of M5)
+
+**Verified in this environment:**
+- `npm run ci` is green: lint, `tsc --strict`, 35 Jest suites (367 tests) and the coverage gate, the clean-room denylist, traceability and the APK check (skipped).
+- `expo export --platform android` bundles (1212 modules, about 6 MB Hermes bytecode).
+- `expo prebuild --platform android` succeeds.
+- Traceability: 130 requirements are defined. **111 have tagged automated tests**, and every U/I-level requirement is tagged.
+- Coverage: domain/ about 89 % statements and 95 % lines; data/ about 82 % and 85 %; overall about 80 % and 84 %.
+
+**Not verified: needs a device, an emulator or a release build.** These are the 19 requirements `check:trace` lists as not automated here:
+- **Performance (F):** NFR-01..08 and ARC-03. No budget has been measured.
+- **Device, native or E2E:**
+  - PLG-18 (WebView cookie sharing), ARC-04 (large-page rendering), LIB-09 and DL-02 (background work and notifications), RDR-05 (zoom; not implemented);
+  - NFR-11 (crash-free rate), NFR-13 (airplane-mode walkthrough), NFR-20/22 (network captures), NFR-21 (secure screen).
+- **NFR-09:** the gate exists, but no release APK has been built or measured.
+- **NFR-18:** that `expo-secure-store` actually encrypts at rest is a platform property and is untested here; the tests use an in-memory store.
+
+**Main deviations from the spec**, detailed in the sections above:
+- **Engine and rendering:** plugins run on the JS thread (asm.js QuickJS); the reader uses JS FlatList pagers instead of a native page view, and has no zoom.
+- **Background work:** there is no foreground service, so library refresh and downloads run only while the app is alive and post no notifications.
+- **Storage:** no SAF folder picking; storage is app-specific only.
+- **Not wired:** no connectivity source for DL-07, and no share or VIEW intent filters (ARC-06).
+- **Not implemented:**
+  - NFR-21: `app.secureScreen` (FLAG_SECURE) is not implemented, so incognito blocks history and progress writes but not screenshots;
+  - NFR-14: contrast, touch-target and font-scaling audits (only labels are tested);
+  - NFR-15: RTL mirroring (it was not exercised).
+
+**Suggested next steps:**
+1. Build a dev client on a machine with the Android SDK, then run the E2E and manual list above.
+2. Add a native foreground service for downloads and library refresh (DL-02, LIB-09).
+3. Add a zoomable page view (RDR-05, ARC-04).
+4. Add FLAG_SECURE for incognito (NFR-21).
+5. Add NetInfo for DL-07.

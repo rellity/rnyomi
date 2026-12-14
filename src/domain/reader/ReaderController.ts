@@ -215,7 +215,8 @@ export class ReaderController {
     const s = this.state.series;
     if (!s) return;
     this.o.library.setReaderMode(s.id, mode);
-    this.set({ mode: mode ?? this.o.settings.defaultMode(), series: { ...s, readerMode: mode } });
+    // RDR-02: the pager remounts for the new mode at the current page.
+    this.set({ mode: mode ?? this.o.settings.defaultMode(), series: { ...s, readerMode: mode }, initialPage: this.state.page });
   }
 
   setBookmark(bookmark: boolean): void {

@@ -117,7 +117,10 @@ function createExampleSource() {
       return { url: page.imageUrl, headers: { Referer: BASE + "/", Accept: "image/avif,image/webp,*/*" } };
     },
     getPreferences() {
-      return [{ type: "switch", key: "showGroupInName", title: "Show group in chapter name", default: false }];
+      return [
+        { type: "switch", key: "showGroupInName", title: "Show group in chapter name", default: false },
+        { type: "text", key: "accessToken", title: "Access token", default: "", secret: true },
+      ];
     },
     async resolveUrl(url) {
       const u = host.url.parse(url);

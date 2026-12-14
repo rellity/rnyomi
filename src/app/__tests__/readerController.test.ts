@@ -124,3 +124,42 @@ describe('@req RDR-18 opens by (mangaId, chapterId)', () => {
     expect(rc.getState().load).toMatchObject({ status: 'error', error: { code: 'NOT_FOUND' } });
   });
 });
+
+describe('@req RDR-02 mode switch keeps the page', () => {
+  it('the remounted pager starts at the current page', async () => {
+    const { id, chapters, rc } = await setup();
+    await rc.open(id, chapters[0]!.id);
+    rc.setPage(3);
+    rc.setMode('webtoon');
+    expect(rc.getState()).toMatchObject({ mode: 'webtoon', page: 3, initialPage: 3 });
+    rc.close();
+  });
+});
+
+describe('@req NFR-10 process death', () => {
+  it('progress written before death is resumed by a fresh reader', async () => {
+    const { h, id, chapters } = await setup();
+    const first = createReaderController(h.services);
+    await first.open(id, chapters[0]!.id);
+    first.setPage(2);
+    first.pause(); // onPause flush (RDR-11) — the process may die after this
+    const second = createReaderController(h.services);
+    await second.open(id, chapters[0]!.id);
+    expect(second.getState().page).toBe(2);
+    second.close();
+  });
+
+  it('a download interrupted mid-chapter is re-queued on start', async () => {
+    const { h, chapters } = await setup();
+    h.downloads.pause();
+    h.downloads.enqueue([chapters[0]!.id]);
+    h.downloadQueue.setState(chapters[0]!.id, 'downloading'); // as left by a killed process
+    h.downloads.resume();
+    h.downloads.start();
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      await h.downloads.idle();
+    }
+    expect(h.downloadQueue.get(chapters[0]!.id)!.state).toBe('done');
+  });
+});

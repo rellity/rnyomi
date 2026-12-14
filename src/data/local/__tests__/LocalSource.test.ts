@@ -104,3 +104,20 @@ describe('@req LOC-05 archive pages by entry, no extraction', () => {
     expect(listing.some((n) => n.endsWith('_tmp') || n === 'p')).toBe(false);
   });
 });
+
+describe('@req ARC-02 the local source goes through the gateway', () => {
+  it('get("local") returns it with the same Source interface; it is unavailable until registered', async () => {
+    const { SourceGatewayImpl } = await import('../../sources/SourceGatewayImpl');
+    const { initDatabase } = await import('../../db/openDatabase');
+    const { openNodeDriver } = await import('../../db/testing/nodeDriver');
+    const db = initDatabase(openNodeDriver());
+    const gw = new SourceGatewayImpl(db, {} as never, () => () => {});
+    expect(gw.info('local')).toMatchObject({ name: 'Local files', available: false });
+    const { src } = await tree();
+    gw.setLocalSource(src);
+    expect(gw.info('local')!.available).toBe(true);
+    const viaGateway = gw.get('local');
+    expect(viaGateway).toBe(src);
+    expect((await viaGateway.getPopular(1)).items.length).toBe(2);
+  });
+});

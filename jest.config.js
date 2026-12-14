@@ -36,4 +36,13 @@ module.exports = {
   roots: ['<rootDir>/src', '<rootDir>/tools'],
   testPathIgnorePatterns: ['/node_modules/', '/android/'],
   transformIgnorePatterns: [`node_modules/(?!(${esmPackages.join('|')}))`],
+  // NFR-23: coverage floors, enforced by `npm run test:coverage` (part of `npm run ci`).
+  // domain/ and data/ carry the spec's 80 % bar; device-only adapters (expo*) keep data/ below 85.
+  collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/__tests__/**', '!src/**/testing/**', '!src/**/*.d.ts'],
+  coverageThreshold: {
+    // 'global' here means everything outside the paths below (app/, features/, ui/).
+    global: { statements: 65, branches: 60, functions: 50, lines: 68 },
+    './src/domain/': { statements: 85, branches: 75, functions: 85, lines: 90 },
+    './src/data/': { statements: 80, branches: 68, functions: 75, lines: 83 },
+  },
 };

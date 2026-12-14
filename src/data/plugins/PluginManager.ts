@@ -369,7 +369,7 @@ export class PluginManager implements PluginService {
       const sources = this.o.db.all<{ id: string }>('SELECT id FROM source WHERE pluginId = ?', [pluginId]).map((s) => s.id);
       this.o.db.transaction(() => {
         for (const id of sources) {
-          this.o.db.run('DELETE FROM source_pref WHERE sourceId = ?', [id]);
+          this.o.host.deletePrefs(id);
           this.o.db.run('UPDATE source SET pluginId = NULL WHERE id = ?', [id]);
         }
         this.o.db.run('DELETE FROM plugin WHERE id = ?', [pluginId]);
@@ -401,7 +401,9 @@ export class PluginManager implements PluginService {
   }
 
   async getPreferences(sourceId: string): Promise<PreferenceDef[]> {
-    return this.o.host.source(this.sourceInfo(sourceId)).getPreferences();
+    const defs = await this.o.host.source(this.sourceInfo(sourceId)).getPreferences();
+    this.o.host.markSecretKeys(sourceId, defs.filter((d) => d.type === 'text' && d.secret).map((d) => d.key)); // NFR-18
+    return defs;
   }
 
   getPreferenceValues(sourceId: string): Record<string, unknown> {

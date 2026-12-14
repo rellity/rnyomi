@@ -5,6 +5,7 @@ import { openExpoDriver } from '../data/db/expoDriver';
 import { checkpoint, DB_NAME, initDatabase } from '../data/db/openDatabase';
 import { ExpoBundleStore } from '../data/plugins/expoBundleStore';
 import { HttpClient } from '../data/plugins/host/http';
+import { ExpoSecretStore } from '../data/plugins/expoSecretStore';
 import { PluginHost } from '../data/plugins/PluginHost';
 import { PluginManager } from '../data/plugins/PluginManager';
 import { LibraryStore } from '../data/library/LibraryStore';
@@ -41,7 +42,7 @@ export function createServices(db: Database): Services {
     allowPrivateNetwork: __DEV__, // PLG-17: refused in release builds
     userAgent: () => settings.get('advanced.userAgent'),
   });
-  const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en' });
+  const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en', secrets: new ExpoSecretStore() });
   const plugins = new PluginManager({
     db,
     host,

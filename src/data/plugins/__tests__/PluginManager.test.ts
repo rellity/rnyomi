@@ -8,26 +8,28 @@ import { MemoryBundleStore } from '../BundleStore';
 import { HttpClient } from '../host/http';
 import { PluginHost } from '../PluginHost';
 import { PluginManager } from '../PluginManager';
+import { MemorySecretStore, SECRET_MARKER } from '../secrets';
 import { createMockSite, exampleBundle, PLUGIN_ID, REPO, REPO_INDEX_URL, sha256Hex, SOURCE_ID } from '../testing/mockSite';
 
 jest.setTimeout(30_000);
 
 function setup() {
   const db = initDatabase(openNodeDriver());
+  const secrets = new MemorySecretStore();
   const site = createMockSite();
   const bundles = new MemoryBundleStore();
   const http = new HttpClient({ fetch: site.fetch, allowPrivateNetwork: false, userAgent: () => 'rnyomi-test' });
-  const host = new PluginHost({ db, http, bundles, hostVersion: '0.1.0', locale: () => 'en' });
+  const host = new PluginHost({ db, http, bundles, hostVersion: '0.1.0', locale: () => 'en', secrets });
   const manager = new PluginManager({
     db, host, bundles, fetch: site.fetch, hostVersion: '0.1.0', allowLocalHttp: false, refreshHours: () => 24,
   });
-  return { db, site, bundles, host, manager };
+  return { db, site, bundles, host, manager, secrets };
 }
 
 afterEach(() => jest.useRealTimers());
 
 describe('repos', () => {
-  it('@req PLG-01 rejects http repos in release builds', async () => {
+  it('@req PLG-01 @req NFR-17 rejects http repos in release builds', async () => {
     const { manager } = setup();
     await expect(manager.addRepo('http://repo.example-comics.test/index.json')).rejects.toThrow();
   });
@@ -198,11 +200,33 @@ describe('install', () => {
     const info = { id: SOURCE_ID, name: 'x', lang: 'en', baseUrl: null, supportsLatest: true, pluginId: PLUGIN_ID, nsfw: false };
     const before = await host.source(info).getChapters({ url: '/series/series-1' });
     expect(before[0]!.name).toBe('Chapter 3');
-    expect(await manager.getPreferences(SOURCE_ID)).toEqual([expect.objectContaining({ key: 'showGroupInName' })]);
+    expect(await manager.getPreferences(SOURCE_ID)).toEqual([expect.objectContaining({ key: 'showGroupInName' }), expect.objectContaining({ key: 'accessToken', secret: true })]);
     manager.setPreference(SOURCE_ID, 'showGroupInName', true);
     const after = await host.source(info).getChapters({ url: '/series/series-1' });
     expect(after[0]!.name).toBe('Chapter 3 [Team A]');
     expect(manager.getPreferenceValues(SOURCE_ID)).toEqual({ showGroupInName: true });
+    host.disposeAll();
+  });
+
+  it('@req NFR-18 secret prefs are kept out of the database', async () => {
+    const { db, manager, site, host, secrets } = setup();
+    site.publish('1.0.0');
+    await manager.addRepo(REPO_INDEX_URL);
+    await manager.install(PLUGIN_ID);
+    await manager.getPreferences(SOURCE_ID);
+    manager.setPreference(SOURCE_ID, 'accessToken', 'tok-123');
+    manager.setPreference(SOURCE_ID, 'showGroupInName', true);
+    const rows = db.all<{ key: string; value: string }>('SELECT key, value FROM source_pref WHERE sourceId = ? ORDER BY key', [SOURCE_ID]);
+    expect(rows).toEqual([
+      { key: 'accessToken', value: SECRET_MARKER },
+      { key: 'showGroupInName', value: 'true' },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('tok-123');
+    expect([...secrets.data.values()]).toEqual(['"tok-123"']);
+    host.clearPrefCache(SOURCE_ID); // as after a restart
+    expect(manager.getPreferenceValues(SOURCE_ID)).toMatchObject({ accessToken: 'tok-123' });
+    await manager.uninstall(PLUGIN_ID);
+    expect(secrets.data.size).toBe(0);
     host.disposeAll();
   });
 });

@@ -36,6 +36,7 @@ import {
   validateUrlMatch,
 } from '../../domain/sources/validate';
 import type { Database } from '../db/driver';
+import { SECRET_MARKER, secretKey, type SecretStore } from './secrets';
 import type { BundleStore } from './BundleStore';
 import { aesDecrypt, hashes, randomBytes, type BytesLike } from './host/crypto';
 import { utf8Decode, utf8Encode } from './host/encoding';
@@ -112,6 +113,8 @@ export interface PluginHostOptions {
   limits?: Partial<SandboxLimits>;
   /** Dispose idle sandboxes after this long (spec: 5 minutes). */
   idleMs?: number;
+  /** NFR-18: where `secret` preference values live; without it they stay in the database. */
+  secrets?: SecretStore;
 }
 
 interface PluginRow {
@@ -149,7 +152,12 @@ export class PluginHost {
       m = new Map();
       for (const r of this.opts.db.all<{ key: string; value: string }>('SELECT key, value FROM source_pref WHERE sourceId = ?', [sourceId])) {
         try {
-          m.set(r.key, JSON.parse(r.value));
+          if (r.value === SECRET_MARKER) {
+            const v = this.opts.secrets?.get(secretKey(sourceId, r.key));
+            m.set(r.key, v == null ? null : JSON.parse(v));
+          } else {
+            m.set(r.key, JSON.parse(r.value));
+          }
         } catch {
           // ignore corrupt value
         }
@@ -165,11 +173,7 @@ export class PluginHost {
 
   /** Persists a preference and recreates the source instance (PLG-13). */
   setPref(sourceId: string, key: string, value: unknown): void {
-    this.opts.db.run(
-      'INSERT INTO source_pref (sourceId, key, value) VALUES (?, ?, ?) ON CONFLICT(sourceId, key) DO UPDATE SET value = excluded.value',
-      [sourceId, key, JSON.stringify(value ?? null)],
-    );
-    this.prefs(sourceId).set(key, value);
+    this.writePref(sourceId, key, value);
     const slash = sourceId.lastIndexOf('/');
     const pluginId = sourceId.slice(0, slash);
     const runtime = this.runtimes.get(pluginId);
@@ -274,11 +278,50 @@ export class PluginHost {
 
   /** Prefs written by the plugin itself do not recreate the source. */
   private setPrefValueOnly(sourceId: string, key: string, value: unknown) {
+    this.writePref(sourceId, key, value);
+  }
+
+  private secretKeys = new Map<string, Set<string>>();
+
+  /** Records which preference keys a source declares `secret` (from its preference definitions). */
+  markSecretKeys(sourceId: string, keys: string[]): void {
+    const set = this.secretKeys.get(sourceId) ?? new Set<string>();
+    keys.forEach((k) => set.add(k));
+    this.secretKeys.set(sourceId, set);
+    // Move any plain values already stored for these keys into the secret store.
+    for (const k of keys) {
+      const row = this.opts.db.get<{ value: string }>('SELECT value FROM source_pref WHERE sourceId = ? AND key = ?', [sourceId, k]);
+      if (row && row.value !== SECRET_MARKER) this.writePref(sourceId, k, this.prefs(sourceId).get(k));
+    }
+  }
+
+  private isSecret(sourceId: string, key: string): boolean {
+    if (!this.opts.secrets) return false;
+    if (this.secretKeys.get(sourceId)?.has(key)) return true;
+    return this.opts.db.get<{ value: string }>('SELECT value FROM source_pref WHERE sourceId = ? AND key = ?', [sourceId, key])?.value === SECRET_MARKER;
+  }
+
+  private writePref(sourceId: string, key: string, value: unknown): void {
+    const json = JSON.stringify(value ?? null);
+    let stored = json;
+    if (this.isSecret(sourceId, key)) {
+      this.opts.secrets!.set(secretKey(sourceId, key), json);
+      stored = SECRET_MARKER;
+    }
     this.opts.db.run(
       'INSERT INTO source_pref (sourceId, key, value) VALUES (?, ?, ?) ON CONFLICT(sourceId, key) DO UPDATE SET value = excluded.value',
-      [sourceId, key, JSON.stringify(value ?? null)],
+      [sourceId, key, stored],
     );
     this.prefs(sourceId).set(key, value);
+  }
+
+  /** Deletes a source's preferences, including secret values (uninstall). */
+  deletePrefs(sourceId: string): void {
+    for (const r of this.opts.db.all<{ key: string; value: string }>('SELECT key, value FROM source_pref WHERE sourceId = ?', [sourceId])) {
+      if (r.value === SECRET_MARKER) this.opts.secrets?.delete(secretKey(sourceId, r.key));
+    }
+    this.opts.db.run('DELETE FROM source_pref WHERE sourceId = ?', [sourceId]);
+    this.clearPrefCache(sourceId);
   }
 
   private pluginRow(pluginId: string): PluginRow | undefined {

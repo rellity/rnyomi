@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ListRow, Screen } from '../../../ui/components';
 
 /** Version of docs/spec this build targets. Bump when the implementation catches up with the spec. */
-export const SPEC_VERSION = 'v1 (M4)';
+export const SPEC_VERSION = 'v1 (M5)';
 
 export function AboutScreen() {
   const { t } = useTranslation();

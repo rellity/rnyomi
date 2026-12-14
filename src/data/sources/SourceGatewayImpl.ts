@@ -1,4 +1,4 @@
-/** Data-layer SourceGateway: resolves sourceIds to plugin sources (ARC-02). The local source joins in M4. */
+/** Data-layer SourceGateway: resolves sourceIds to plugin sources and the local source (ARC-02). */
 import { SourceError } from '../../domain/sources/errors';
 import type { SourceEntry, SourceGateway } from '../../domain/sources/SourceGateway';
 import type { Source } from '../../domain/sources/types';
@@ -34,7 +34,7 @@ export class SourceGatewayImpl implements SourceGateway {
     pluginChanges(() => this.changed());
   }
 
-  /** M4 registers the local source here. */
+  /** Registers the local source (it is reached through the same interface as plugins, ARC-02). */
   setLocalSource(source: Source): void {
     this.local = source;
     this.changed();

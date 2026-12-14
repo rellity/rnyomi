@@ -77,11 +77,10 @@ describe('@req DL-08 queue screen', () => {
     expect(h.downloadQueue.queue().map((r) => r.chapterId)).toEqual([c!.id, a!.id, b!.id]);
     jest.spyOn(Alert, 'alert').mockImplementationOnce((_t, _m, buttons) => buttons?.[2]?.onPress?.());
     await fireEvent.press(screen.getByTestId(`queue-menu-${a!.id}`));
-    await act(flush);
-    expect(screen.queryByTestId(`queue-item-${a!.id}`)).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId(`queue-item-${a!.id}`)).toBeNull());
     await fireEvent.press(screen.getByTestId('queue-resume'));
     await idle(h);
-    expect(screen.getByText(en['queue.empty'])).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(en['queue.empty'])).toBeTruthy());
   });
 });
 

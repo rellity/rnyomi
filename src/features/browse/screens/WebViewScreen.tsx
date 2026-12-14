@@ -31,7 +31,16 @@ export function WebViewScreen({ route, navigation }: RootScreenProps<'WebView'>)
       {progress < 1 ? <ProgressBar progress={progress} /> : null}
       <View style={{ flex: 1 }}>
         <WebView
+          testID="webview"
           source={{ uri: route.params.url }}
+          // NFR-19: no JS bridge (no onMessage / injected scripts), no file access, no popups.
+          originWhitelist={['https://*', 'http://*']}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          javaScriptCanOpenWindowsAutomatically={false}
+          setSupportMultipleWindows={false}
+          mixedContentMode="never"
           userAgent={userAgent || undefined}
           sharedCookiesEnabled
           thirdPartyCookiesEnabled

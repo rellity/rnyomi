@@ -45,7 +45,7 @@ describe('@req PLG-14 isolation', () => {
   });
 });
 
-describe('@req PLG-15 resource limits', () => {
+describe('@req PLG-15 @req NFR-12 resource limits (misbehaving plugins)', () => {
   it('an infinite loop fails with TIMEOUT and the sandbox keeps working', async () => {
     const sb = await sandbox(`spin() { for(;;){} }, ok() { return 'fine'; }`, noHost, { cpuMsPerCall: 200 });
     const started = Date.now();

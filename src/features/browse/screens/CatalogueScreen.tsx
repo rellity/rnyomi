@@ -5,7 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { defaultFilterState, filterValues, isDefaultFilterState, type FilterState } from '../../../domain/sources/filters';
 import type { Filter, MangaRef, Source } from '../../../domain/sources/types';
-import { EmptyState, Screen, TextButton } from '../../../ui/components';
+import { EmptyState, Screen, Tag, TextButton } from '../../../ui/components';
 import { Chip, ChipRow, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
@@ -124,6 +124,11 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
   return (
     <Screen>
       <SearchBar testID="catalogue-search" value={query} onChangeText={onQueryChange} onSubmit={submit} placeholder={t('catalogue.searchPlaceholder')} />
+      {source?.info.baseUrl?.startsWith('http://') ? (
+        <View testID="insecure" style={{ paddingHorizontal: 12, paddingTop: 4 }}>
+          <Tag tone="danger" label={t('catalogue.insecure')} />
+        </View>
+      ) : null}
       <ChipRow>
         <Chip testID="chip-popular" label={t('catalogue.popular')} selected={mode === 'popular'} onPress={() => { setMode('popular'); setQuery(''); setSubmitted(''); }} />
         {source?.info.supportsLatest ? (

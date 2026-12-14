@@ -440,5 +440,6 @@
   "local.empty.message": "Put one folder per series in {{path}}. Inside it, add .cbz/.zip archives or folders of images, one per chapter.",
   "local.copyPath": "Copy folder path",
   "local.unsupported_one": "{{count}} file skipped: unsupported format",
-  "local.unsupported_other": "{{count}} files skipped: unsupported format"
+  "local.unsupported_other": "{{count}} files skipped: unsupported format",
+  "catalogue.insecure": "⚠ Insecure connection"
 }

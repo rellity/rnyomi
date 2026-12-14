@@ -98,7 +98,9 @@ export class Downloader implements LocalChapterPages {
     return ids;
   }
 
+  /** Starts the queue. Rows left `downloading` by a killed process go back to `queued` (NFR-10). */
   start(): void {
+    for (const r of this.o.repo.queue()) if (r.state === 'downloading' && !this.active.has(r.chapterId)) this.o.repo.setState(r.chapterId, 'queued');
     this.pump();
   }
 
