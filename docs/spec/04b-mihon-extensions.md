@@ -39,7 +39,8 @@ rnyomi runs Mihon/Tachiyomi extension APKs next to its own JS plugins ([04](04-p
 - **MHN-06** The host provides what keiyoushi extensions are built against:
   - Mihon's source API (`eu.kanade.tachiyomi.source.*`) and network helpers;
   - through Injekt: `Application`, `Context`, `NetworkHelper`, `Json`, `ProtoBuf` and `JavaScriptEngine`;
-  - OkHttp 5, Jsoup, kotlinx-serialization, coroutines, RxJava 1, QuickJS and androidx.preference.
+  - OkHttp 5, Jsoup, kotlinx-serialization, coroutines, RxJava 1, QuickJS, androidx.preference and androidx.webkit;
+  - a default client with Mihon's `UncaughtExceptionInterceptor`, `UserAgentInterceptor` and `CloudflareInterceptor`. keiyoushi's `KeiSource` refuses to start without all three, found by class name. The Cloudflare interceptor solves a non-interactive challenge in a hidden WebView and shares its cookies with the client; an interactive challenge still fails as a network error.
 
   R8 keeps all of these by name, along with the generic signatures Injekt reads (`fullType<T>()`).
 
@@ -50,5 +51,5 @@ rnyomi runs Mihon/Tachiyomi extension APKs next to its own JS plugins ([04](04-p
   - Uninstalling a shared extension opens Android's uninstall dialog. The extension disappears from rnyomi once it is gone (checked at startup, on pull-to-refresh and when repos change); library data is kept (DAT-02).
 
 ## 4. Not yet supported
-- **MHN-07** Extension settings (`ConfigurableSource` preference screens) are not shown; such sources use their defaults. The WebView Cloudflare solver is not included: a challenge appears as an `HTTP` 403/503 error. Both are planned follow-ups.
+- **MHN-07** Extension settings (`ConfigurableSource` preference screens) are not shown; such sources use their defaults. This is a planned follow-up.
 - **MHN-08** When the native module is missing (tests, other platforms), Mihon listings are shown as incompatible ("not supported in this build"), and installed extensions as incompatible.

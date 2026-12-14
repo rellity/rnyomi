@@ -7,7 +7,7 @@ This product includes software developed by other projects:
   Licensed under the Apache License, Version 2.0.
   Copyright 2015 Javier Tomás and the Tachiyomi Open Source Project,
   Copyright 2024 The Mihon Open Source Project.
-  Used for: the extension source API and network helpers in modules/rnyomi-mihon.
+  Used for: the extension source API, network helpers and WebView Cloudflare solver in modules/rnyomi-mihon.
 
 Dependencies bundled in the Android app and their licences:
 
@@ -18,3 +18,4 @@ Dependencies bundled in the Android app and their licences:
 - RxJava 1 (ReactiveX) — Apache-2.0
 - quickjs-java (Hai Zhang) and QuickJS (Fabrice Bellard, Charlie Gordon) — Apache-2.0 / MIT
 - AndroidX Preference — Apache-2.0
+- AndroidX WebKit — Apache-2.0

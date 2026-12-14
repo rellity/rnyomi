@@ -24,7 +24,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | MHN-04 | Mihon filters map to rnyomi filters and values round-trip to native states by path | U |
 | MHN-05 | Pages and covers are fetched natively and read from file:// URIs by the reader and downloader | U, M |
 | MHN-06 | A keiyoushi extension (e.g. an English source) installs, browses, opens details, lists chapters and reads pages on a device; the release APK keeps the host classes | M |
-| MHN-07 | Extension settings and the Cloudflare solver are listed as unsupported in the docs | M |
+| MHN-07 | Extension settings are listed as unsupported in the docs | M |
 | MHN-08 | Without the native module, Mihon listings show as incompatible and install fails with "not supported in this build" | U |
 | MHN-09 | Every extension installed on the device loads without a trust step and links to a repo listing it; uninstall opens Android's dialog and the row goes once the app is gone | U, M |
 
