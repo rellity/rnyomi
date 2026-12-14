@@ -20,4 +20,4 @@ bundles). CI fails if the generated file is out of date.
 
 | Plugin | Site | Notes |
 |---|---|---|
-| `nhentai` | nhentai.net | NSFW (shown only with *Show NSFW sources* on). Popular, latest, search with sort, language and tag filters, gallery numbers, links. |
+| `nhentai` | nhentai.net | NSFW (shown only with *Show NSFW sources* on). Uses the site's API v2. Popular, latest, search with sort, language and tag filters, gallery numbers, links. Optional API key (source settings) raises the API's rate limits (anonymous: 15 listings and 20 galleries a minute). |

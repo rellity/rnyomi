@@ -146,7 +146,7 @@ export class HttpClient {
           try {
             parsed = text === '' ? null : JSON.parse(text);
           } catch {
-            throw new SourceError('PARSE', `response from ${req.url} is not JSON`);
+            throw new SourceError('PARSE', `response from ${req.url} (HTTP ${res.status}) is not JSON: ${text.slice(0, 120)}`);
           }
         }
         return { url: res.url || req.url, status: res.status, headers: resHeaders, body: parsed };
