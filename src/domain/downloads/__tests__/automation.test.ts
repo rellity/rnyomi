@@ -15,3 +15,21 @@ describe('next N unread (auto download, download ahead)', () => {
     expect(nextUnread(list, 2, 999)).toEqual([]);
   });
 });
+
+describe('queue drag-to-reorder', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { moveWithinSeries } = require('../automation') as typeof import('../automation');
+  const q = [
+    { chapterId: 1, mangaId: 10 },
+    { chapterId: 2, mangaId: 20 },
+    { chapterId: 3, mangaId: 10 },
+    { chapterId: 4, mangaId: 10 },
+  ];
+  it('moves within the series group, keeping other series in place', () => {
+    expect(moveWithinSeries(q, 1, 2)).toEqual([2, 3, 4, 1]);
+    expect(moveWithinSeries(q, 4, -1)).toEqual([1, 2, 4, 3]);
+    expect(moveWithinSeries(q, 4, -9)).toEqual([4, 1, 2, 3]);
+    expect(moveWithinSeries(q, 2, 1)).toEqual([1, 2, 3, 4]);
+    expect(moveWithinSeries(q, 9, 1)).toEqual([1, 2, 3, 4]);
+  });
+});

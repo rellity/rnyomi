@@ -70,6 +70,8 @@ The v1 plugin runtime is QuickJS compiled to asm.js, so it runs inside the React
 - **Memory and stack limits** are enforced by QuickJS inside the asm.js heap. The QuickJS stack limit is set to 192 KB, so the engine's own overflow check fires before the host (Hermes) stack overflows.
 - **Bundle size.** The engine adds about 3 MB of Hermes bytecode to the app bundle.
 - **Metro.** The engine package imports a Node built-in on a Node-only code path. `metro.config.js` resolves that import to an empty module (`tools/metro/empty-module.js`), and Hermes never takes that path.
+- **Native module layout.** v1 ships one local Expo module, `modules/rnyomi-native` (Kotlin), in place of the separate `rnyomi-downloader` and `rnyomi-pageview` modules. It holds the `dataSync` foreground service (a HeadlessJS task that keeps the JS downloader and library refresh alive, so the download logic stays in TypeScript), volume-key capture, share and VIEW intent links, and image helpers: border analysis, region-decoded slicing and descrambling.
+- **ARC-04 (page view).** Pages are drawn with `expo-image` inside gesture-handler/Reanimated zoom views, not a native Fabric view. Pages over 4096 px on a side are cut into region-decoded slices by `rnyomi-native` and drawn as a stack, so they keep full resolution.
 - `refreshLibrary` concurrency: at most **3 sources in parallel**, and series within one source run one after another, on top of the per-source rate limits (PLG-19).
 
 ## 4. Reactivity

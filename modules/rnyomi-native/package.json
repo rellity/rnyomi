@@ -1,0 +1,7 @@
+{
+  "name": "rnyomi-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "rnyomi's own Android module: background work service, volume keys, image processing and share intents.",
+  "main": "index.js"
+}

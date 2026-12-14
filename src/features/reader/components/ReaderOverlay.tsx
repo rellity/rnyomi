@@ -69,6 +69,7 @@ export function ReaderOverlay({
   onBack,
   onBookmark,
   onWebView,
+  onShare,
   onSettings,
   onSeek,
   onPrevChapter,
@@ -86,6 +87,7 @@ export function ReaderOverlay({
   onBack: () => void;
   onBookmark: () => void;
   onWebView?: () => void;
+  onShare?: () => void;
   onSettings: () => void;
   onSeek: (i: number) => void;
   onPrevChapter: () => void;
@@ -108,6 +110,7 @@ export function ReaderOverlay({
         {incognito ? <Tag label={t('reader.incognito')} /> : null}
         <IconButton testID="reader-bookmark" icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={bookmarked ? t('reader.unbookmark') : t('reader.bookmark')} onPress={onBookmark} />
         {onWebView ? <IconButton icon="web" label={t('reader.webview')} onPress={onWebView} /> : null}
+        {onShare ? <IconButton testID="reader-share" icon="share-variant" label={t('reader.share')} onPress={onShare} /> : null}
         <IconButton testID="reader-settings" icon="cog-outline" label={t('reader.settings')} onPress={onSettings} />
       </View>
       <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: insets.bottom, backgroundColor: BAR }}>

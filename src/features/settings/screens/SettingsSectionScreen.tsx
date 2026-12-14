@@ -82,8 +82,82 @@ function SettingRow({ settingKey }: { settingKey: SettingKey }) {
     case 'text':
       return <TextRow testID={`setting-${settingKey}`} title={title} value={value as string} onChange={set} />;
     case 'json':
+      if (settingKey === 'downloads.location') return <DownloadLocationRow title={title} />;
+      if (settingKey === 'local.folders') return <LocalFoldersRows title={title} />;
       return <ListRow title={title} subtitle={t('settings.jsonHint')} disabled />;
   }
+}
+
+/** Downloads go to app storage or to a folder picked through the system picker (SAF). */
+function DownloadLocationRow({ title }: { title: string }) {
+  const { t } = useTranslation();
+  const { folders } = useServices();
+  const [value, setValue] = useSetting('downloads.location');
+  const isDefault = value === 'appSpecific';
+  const choose = async () => {
+    const picked = await folders?.pick();
+    if (picked && picked !== value) {
+      setValue(picked);
+      Alert.alert(title, t('settings.folder.moved'));
+    }
+  };
+  return (
+    <>
+      <ListRow
+        testID="setting-downloads.location"
+        title={title}
+        subtitle={isDefault ? t('settings.folder.appStorage') : (folders?.label(value) ?? value)}
+        onPress={folders ? () => void choose() : undefined}
+        disabled={!folders}
+      />
+      {!isDefault && (
+        <ListRow
+          testID="setting-downloads.location-reset"
+          title={t('settings.folder.useAppStorage')}
+          onPress={() => {
+            setValue('appSpecific');
+            Alert.alert(title, t('settings.folder.moved'));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Extra folders scanned by the local source, added through the system picker (SAF). */
+function LocalFoldersRows({ title }: { title: string }) {
+  const { t } = useTranslation();
+  const { folders } = useServices();
+  const [value, setValue] = useSetting('local.folders');
+  const add = async () => {
+    const picked = await folders?.pick();
+    if (picked && !value.includes(picked)) setValue([...value, picked]);
+  };
+  const remove = (path: string) =>
+    Alert.alert(t('settings.folder.removeTitle'), folders?.label(path) ?? path, [
+      { text: t('settings.cancel'), style: 'cancel' },
+      { text: t('settings.folder.remove'), style: 'destructive', onPress: () => setValue(value.filter((p) => p !== path)) },
+    ]);
+  return (
+    <>
+      <ListRow
+        testID="setting-local.folders"
+        title={title}
+        subtitle={t('settings.folder.add')}
+        onPress={folders ? () => void add() : undefined}
+        disabled={!folders}
+      />
+      {value.map((path, i) => (
+        <ListRow
+          key={path}
+          testID={`setting-local.folders-${i}`}
+          title={folders?.label(path) ?? path}
+          subtitle={t('settings.folder.tapToRemove')}
+          onPress={() => remove(path)}
+        />
+      ))}
+    </>
+  );
 }
 
 function ChoiceRow({

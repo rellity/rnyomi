@@ -8,6 +8,9 @@ const esmPackages = [
   'react-navigation',
   '@react-navigation/.*',
   'react-native-svg',
+  'react-native-reanimated',
+  'react-native-worklets',
+  'react-native-gesture-handler',
   // ESM-only libraries used by the plugin host
   '@jitl/.*',
   'quickjs-emscripten-core',
@@ -29,11 +32,13 @@ const jsTransform = preset.transform['\\.[jt]sx?$'];
 
 module.exports = {
   preset: 'jest-expo',
-  setupFiles: [...(preset.setupFiles ?? []), '<rootDir>/jest.setup.js'],
+  setupFiles: [...(preset.setupFiles ?? []), 'react-native-gesture-handler/jestSetup.js', '<rootDir>/jest.setup.js'],
   // The asm.js QuickJS build ships as .mjs only; run it through the same Babel transform.
   transform: { ...preset.transform, '\\.mjs$': jsTransform },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'node'],
   roots: ['<rootDir>/src', '<rootDir>/tools'],
+  // Reanimated/worklets: resolve their web (JS-only) implementations under Jest.
+  resolver: 'react-native-reanimated/jest/resolver',
   testPathIgnorePatterns: ['/node_modules/', '/android/'],
   transformIgnorePatterns: [`node_modules/(?!(${esmPackages.join('|')}))`],
   // NFR-23: coverage floors, enforced by `npm run test:coverage` (part of `npm run ci`).

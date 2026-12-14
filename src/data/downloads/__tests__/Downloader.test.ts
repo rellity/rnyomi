@@ -18,7 +18,10 @@ import { DownloadStore } from '../DownloadStore';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-async function setup(over: Partial<{ cbz: boolean; comicInfo: boolean; keepBookmarked: boolean; concurrent: number }> = {}) {
+async function setup(
+  over: Partial<{ cbz: boolean; comicInfo: boolean; keepBookmarked: boolean; concurrent: number }> = {},
+  extra: { tiles?: boolean; descramble?: (uri: string, t: { cols: number; rows: number; order: number[] }) => Promise<boolean> } = {},
+) {
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'rnyomi-dl-'));
   const db = initDatabase(openNodeDriver());
   const library = new LibraryStore(db);
@@ -50,7 +53,7 @@ async function setup(over: Partial<{ cbz: boolean; comicInfo: boolean; keepBookm
         if (gated) await new Promise<void>((r) => gates.push(r));
         const f = failures.get(url)?.shift();
         if (f) throw f;
-        return { bytes: PNG, mime: 'image/png' };
+        return { bytes: PNG, mime: 'image/png', ...(extra.tiles ? { tiles: { cols: 2, rows: 1, order: [1, 0] } } : {}) };
       } finally {
         inflight--;
       }
@@ -78,6 +81,7 @@ async function setup(over: Partial<{ cbz: boolean; comicInfo: boolean; keepBookm
     network: () => net,
     sleep: async (ms) => void sleeps.push(ms),
     recheckMs: 10,
+    ...(extra.descramble ? { descramble: extra.descramble } : {}),
   });
   return {
     tmp, db, library, repo, dl, fs, srcs, mk, calls, failures, sleeps, net, settings,
@@ -216,6 +220,72 @@ describe('@req DL-07 network loss', () => {
     await new Promise((r) => setTimeout(r, 30));
     await settle(t.dl);
     expect(t.repo.get(c.id)!.state).toBe('done');
+  });
+
+  it('networkChanged() stops active chapters on loss and resumes at once on return', async () => {
+    const t = await setup();
+    const c = t.mk('a', 'One', 1).chapters[0]!;
+    t.gate();
+    t.dl.enqueue([c.id]);
+    await new Promise((r) => setTimeout(r, 10));
+    t.net.connected = false;
+    t.dl.networkChanged();
+    t.release();
+    await settle(t.dl);
+    expect(t.repo.get(c.id)!.state).toBe('queued');
+    expect(t.dl.getStatus().waiting).toBe('network');
+    t.net.connected = true;
+    t.dl.networkChanged();
+    await settle(t.dl);
+    expect(t.repo.get(c.id)!.state).toBe('done');
+  });
+
+  it('wifiOnly waits on a metered network', async () => {
+    const t = await setup();
+    t.settings.wifiOnly = true;
+    t.net.metered = true;
+    const c = t.mk('a', 'One', 1).chapters[0]!;
+    t.dl.enqueue([c.id]);
+    await settle(t.dl);
+    expect(t.dl.getStatus().waiting).toBe('wifi');
+    t.net.metered = false;
+    t.dl.networkChanged();
+    await settle(t.dl);
+    expect(t.repo.get(c.id)!.state).toBe('done');
+  });
+});
+
+describe('@req DL-07 connectivity mapping', () => {
+  it('maps expo-network states', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { toNetStatus } = require('../../net/NetworkMonitor') as typeof import('../../net/NetworkMonitor');
+    expect(toNetStatus({ type: 'WIFI' as never, isConnected: true })).toEqual({ connected: true, metered: false });
+    expect(toNetStatus({ type: 'CELLULAR' as never, isConnected: true })).toEqual({ connected: true, metered: true });
+    expect(toNetStatus({ type: 'NONE' as never, isConnected: false })).toMatchObject({ connected: false });
+  });
+});
+
+describe('@req PLG-24 tiled pages are stored descrambled', () => {
+  it('with native support the page is rewritten and no tiles.json is kept', async () => {
+    const seen: string[] = [];
+    const t = await setup({}, { tiles: true, descramble: async (uri, tl) => (seen.push(`${uri} ${tl.order.join(',')}`), true) });
+    const c = t.mk('a', 'One', 1).chapters[0]!;
+    t.dl.enqueue([c.id]);
+    await settle(t.dl);
+    const dir = path.join(t.tmp, 'rnyomi/downloads/Source A/One/Chapter 1');
+    expect(await fsp.readdir(dir)).not.toContain('tiles.json');
+    expect(seen.length).toBe(5);
+    expect(seen.sort()[0]).toMatch(/^file:\/\/.*Chapter 1_tmp\/001\.png 1,0$/);
+  });
+
+  it('without it, pages stay scrambled with a tiles.json sidecar', async () => {
+    const t = await setup({}, { tiles: true, descramble: async () => false });
+    const c = t.mk('a', 'One', 1).chapters[0]!;
+    t.dl.enqueue([c.id]);
+    await settle(t.dl);
+    const dir = path.join(t.tmp, 'rnyomi/downloads/Source A/One/Chapter 1');
+    const tiles = JSON.parse(await fsp.readFile(path.join(dir, 'tiles.json'), 'utf8'));
+    expect(tiles['001.png']).toEqual({ cols: 2, rows: 1, order: [1, 0] });
   });
 });
 

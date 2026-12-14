@@ -53,7 +53,7 @@ export function CoverCard({
           </View>
         )}
         {badges?.length ? (
-          <View style={{ position: 'absolute', top: spacing.xs, left: spacing.xs, flexDirection: 'row', gap: 2 }}>
+          <View style={{ position: 'absolute', top: spacing.xs, start: spacing.xs, flexDirection: 'row', gap: 2 }}>
             {badges.map((b) => (
               <View
                 key={b.label}
@@ -78,7 +78,7 @@ export function CoverCard({
             accessibilityLabel={action.label}
             hitSlop={8}
             onPress={action.onPress}
-            style={{ position: 'absolute', right: spacing.xs, bottom: spacing.xs, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
+            style={{ position: 'absolute', end: spacing.xs, bottom: spacing.xs, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
           >
             <MaterialCommunityIcons name="play" size={20} color={colors.onPrimary} />
           </Pressable>
@@ -200,7 +200,7 @@ export function Snackbar({ message, onHide }: { message: SnackbarMessage | null;
   }, [message, onHide]);
   if (!message) return null;
   return (
-    <View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.lg, borderRadius: radius.md, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg }}>
+    <View accessibilityLiveRegion="polite" style={{ position: 'absolute', start: spacing.lg, end: spacing.lg, bottom: spacing.lg, borderRadius: radius.md, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', paddingStart: spacing.lg }}>
       <RNText style={[typography.body, { color: colors.background, flex: 1, paddingVertical: spacing.md }]}>{message.text}</RNText>
       {message.action ? (
         <Pressable

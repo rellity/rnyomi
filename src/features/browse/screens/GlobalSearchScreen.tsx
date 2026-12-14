@@ -77,7 +77,7 @@ export function GlobalSearchScreen({ route, navigation }: RootScreenProps<'Globa
             const st = results[s.id] ?? { status: 'pending' };
             return (
               <View testID={`gs-${s.id}`} style={{ paddingVertical: spacing.sm }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing.lg }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingStart: spacing.lg }}>
                   <Text variant="heading">{s.name}</Text>
                   {st.status === 'done' && st.items.length ? (
                     <TextButton label={t('globalSearch.seeAll')} onPress={() => navigation.navigate('Catalogue', { sourceId: s.id, query: submitted })} />

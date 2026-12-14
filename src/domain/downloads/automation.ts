@@ -24,3 +24,22 @@ export function aheadToQueue(library: LibraryRepository, chapter: Chapter, n: nu
     .map((c) => c.id)
     .filter((id) => !isQueued(id));
 }
+
+/**
+ * Queue drag-to-reorder: moves `chapterId` by `delta` rows within its series
+ * group (as the queue screen groups rows), returning the new global order.
+ */
+export function moveWithinSeries(queue: readonly { chapterId: number; mangaId: number }[], chapterId: number, delta: number): number[] {
+  const order = queue.map((r) => r.chapterId);
+  const row = queue.find((r) => r.chapterId === chapterId);
+  if (!row || delta === 0) return order;
+  const group = queue.filter((r) => r.mangaId === row.mangaId).map((r) => r.chapterId);
+  const from = group.indexOf(chapterId);
+  const to = Math.max(0, Math.min(group.length - 1, from + delta));
+  if (to === from) return order;
+  const target = group[to]!;
+  const without = order.filter((id) => id !== chapterId);
+  const at = without.indexOf(target) + (to > from ? 1 : 0);
+  without.splice(at, 0, chapterId);
+  return without;
+}

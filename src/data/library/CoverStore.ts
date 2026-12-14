@@ -14,6 +14,23 @@ export class CoverStore {
     private readonly o: { fs: FileSystem; dir: () => string; library: LibraryStore; sources: SourceGateway; fetchBytes: FetchBytes },
   ) {}
 
+  /**
+   * DAT-10: deletes cover copies of series no longer in the library. Run at
+   * startup rather than on removal, so an Undo right after removing keeps the cover.
+   */
+  async prune(): Promise<number> {
+    const inUse = this.o.library.releaseLocalCovers();
+    const dir = this.o.dir();
+    if (!(await this.o.fs.exists(dir))) return 0;
+    let removed = 0;
+    for (const e of await this.o.fs.list(dir)) {
+      if (inUse.has(this.o.fs.uri(e.path))) continue;
+      await this.o.fs.remove(e.path);
+      removed++;
+    }
+    return removed;
+  }
+
   async persist(mangaId: number): Promise<void> {
     const s = this.o.library.getSeries(mangaId);
     if (!s?.coverUrl || !s.inLibrary) return;

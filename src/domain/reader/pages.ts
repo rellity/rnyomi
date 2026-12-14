@@ -69,3 +69,13 @@ export class ChapterLoader {
     }
   }
 }
+
+/** Native-backed page operations used by the reader's display options. Each may be unavailable (null). */
+export interface PageTools {
+  /** Size, crop fractions and edge colour (crop borders, automatic background). */
+  analyze(img: PageImage): Promise<{ width: number; height: number; crop: { left: number; top: number; right: number; bottom: number }; background: string } | null>;
+  /** ARC-04: region-decoded slices of a very large page. */
+  slices(img: PageImage): Promise<{ uri: string; width: number; height: number }[] | null>;
+  /** Shares the page image (descrambled) through the system share sheet. */
+  share(img: PageImage, name: string): Promise<boolean>;
+}

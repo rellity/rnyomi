@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { FlatList } from 'react-native';
+import { FlatList, StyleSheet, type Insets, type StyleProp, type ViewStyle } from 'react-native';
 
 import { initDatabase } from '../../data/db/openDatabase';
 import { openNodeDriver } from '../../data/db/testing/nodeDriver';
@@ -15,7 +15,7 @@ import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
 import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
 import { i18n } from '../../i18n';
 import en from '../../i18n/en.json';
-import { flush, makeServices, mockNav, renderScreen } from '../testing/harness';
+import { flush, makeServices, mockNav, renderScreen, tapAt } from '../testing/harness';
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -66,6 +66,30 @@ describe('@req NFR-15 no hard-coded or missing strings', () => {
     expect(missing).toEqual([]);
   });
 
+  it('RTL: layout outside the reader uses start/end, and text can scale to 200 %', () => {
+    // The reader is exempt: its page geometry follows the reading mode, not the UI direction.
+    const physical = /\b(margin|padding|border)(Left|Right)\b|[{,]\s*(left|right):(?!\s*0\b)|textAlign:\s*'(left|right)'|row-reverse/;
+    const noScale = /allowFontScaling=\{false\}|maxFontSizeMultiplier/;
+    const bad: string[] = [];
+    const scan = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name !== '__tests__' && e.name !== 'reader') scan(p);
+        } else if (/\.tsx?$/.test(e.name)) {
+          fs.readFileSync(p, 'utf8')
+            .split('\n')
+            .forEach((line, i) => {
+              if (physical.test(line) || noScale.test(line)) bad.push(`${p}:${i + 1}`);
+            });
+        }
+      }
+    };
+    scan(path.join(__dirname, '../../features'));
+    scan(path.join(__dirname, '../../ui'));
+    expect(bad).toEqual([]);
+  });
+
   it('pseudo-locale: screens show only translated text', async () => {
     const pseudo = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `⟦${v}⟧`]));
     i18n.addResourceBundle('xx', 'translation', pseudo);
@@ -95,7 +119,30 @@ describe('@req NFR-15 no hard-coded or missing strings', () => {
   });
 });
 
-describe('@req NFR-14 every control has an accessible name', () => {
+/**
+ * Controls that declare a size must reach 48 dp in both directions, counting
+ * hitSlop. Controls sized only by padding and text are covered by the device audit.
+ */
+function smallTargets(): string[] {
+  const small: string[] = [];
+  walk(screen.toJSON() as Node, (n) => {
+    const role = n.props.accessibilityRole;
+    if (role !== 'button' && role !== 'switch' && role !== 'adjustable' && role !== 'checkbox') return;
+    const st = StyleSheet.flatten(n.props.style as StyleProp<ViewStyle>) ?? {};
+    const slop = n.props.hitSlop as Insets | number | undefined;
+    const s = typeof slop === 'number' ? { top: slop, bottom: slop, left: slop, right: slop } : (slop ?? {});
+    const dim = (size: unknown, min: unknown, a = 0, b = 0) => {
+      const v = Math.max(typeof size === 'number' ? size : 0, typeof min === 'number' ? min : 0);
+      return v === 0 ? null : v + a + b;
+    };
+    const h = dim(st.height, st.minHeight, s.top, s.bottom);
+    const w = dim(st.width, st.minWidth, s.left, s.right);
+    if ((h !== null && h < 48) || (w !== null && w < 48)) small.push(`${String(n.props.testID ?? n.type)} ${w}x${h}`);
+  });
+  return small;
+}
+
+describe('@req NFR-14 every control has an accessible name and a 48 dp target', () => {
   it('library, details, history and reader overlay', async () => {
     const { h, id, chapters } = await library();
     h.settings.set('library.displayMode', 'list');
@@ -108,7 +155,7 @@ describe('@req NFR-14 every control has an accessible name', () => {
           if (!n.props.accessibilityLabel && !texts(n).join('').trim()) unnamed.push(String(n.props.testID ?? n.type));
         }
       });
-      return unnamed;
+      return [...unnamed, ...smallTargets()];
     };
     await renderScreen(h, LibraryScreen, 'Library', undefined);
     expect(check()).toEqual([]);
@@ -123,7 +170,7 @@ describe('@req NFR-14 every control has an accessible name', () => {
     await renderScreen(h, ReaderScreen, 'Reader', { mangaId: id, chapterId: chapters[0]!.id });
     await act(() => fireEvent(screen.getByTestId('reader'), 'layout', { nativeEvent: { layout: { width: 300, height: 600 } } }));
     await act(flush);
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 150, pageY: 300 } });
+    await tapAt('page-zoom-1', 150, 300);
     expect(screen.getByTestId('reader-overlay')).toBeTruthy();
     expect(check()).toEqual([]);
   });
@@ -162,9 +209,9 @@ async function reader(mode: 'paged_ltr' | 'webtoon') {
 describe('@req RDR-03 overlay hides when a page turn starts', () => {
   it('tap menu → overlay; tap next → overlay gone and page advanced', async () => {
     await reader('paged_ltr');
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 150, pageY: 300 } });
+    await tapAt('page-zoom-1', 150, 300);
     expect(screen.queryByTestId('reader-overlay')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 290, pageY: 300 } });
+    await tapAt('page-zoom-1', 290, 300);
     expect(screen.queryByTestId('reader-overlay')).toBeNull();
     expect(screen.getByTestId('page-number').props.children).toBe('2 / 5');
   });
@@ -174,7 +221,7 @@ describe('@req RDR-04 webtoon next scrolls 75 % of the viewport', () => {
   it('scrolls by 450 px in a 600 px viewport', async () => {
     const spy = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
     await reader('webtoon');
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 290, pageY: 300 } });
+    await tapAt('webtoon-zoom', 290, 300);
     expect(spy).toHaveBeenLastCalledWith({ offset: 450, animated: true });
   });
 });

@@ -5,7 +5,7 @@ import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
 import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
 import en from '../../i18n/en.json';
-import { flush, makeServices, mockNav, pressHeader, renderScreen } from '../testing/harness';
+import { flush, makeServices, mockNav, pressHeader, renderScreen, tapAt } from '../testing/harness';
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -127,7 +127,7 @@ describe('@req RDR-07 reader renders pages from the source', () => {
     expect(screen.getByTestId('page-image-1').props.source).toMatchObject({ uri: `https://fake.test${c.url}/0.png` });
     expect(screen.getByTestId('page-number').props.children).toBe('1 / 5');
     expect(h.library.history({ search: '', limit: 5, offset: 0 })[0]!.chapterId).toBe(c.id); // RDR-13
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 150, pageY: 300 } });
+    await tapAt('page-zoom-1', 150, 300);
     expect(screen.getByTestId('reader-overlay')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('reader-bookmark'));
     expect(h.library.getChapter(c.id)!.bookmark).toBe(true);
@@ -150,7 +150,7 @@ describe('@req RDR-01 mode from the reader sheet', () => {
     const { h, ids, ch } = await setup();
     h.settings.set('reader.showTapZonesOnOpen', false);
     await openReader(h, ids[0]!, ch(ids[0]!)[0]!.id);
-    await fireEvent.press(screen.getByTestId('page-image-1'), { nativeEvent: { pageX: 150, pageY: 300 } });
+    await tapAt('page-zoom-1', 150, 300);
     await fireEvent.press(screen.getByTestId('reader-settings'));
     await fireEvent.press(screen.getByTestId('mode-webtoon'));
     expect(h.library.getSeries(ids[0]!)!.readerMode).toBe('webtoon');

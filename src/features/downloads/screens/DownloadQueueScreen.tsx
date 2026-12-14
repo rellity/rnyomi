@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, SectionList, View } from 'react-native';
 
+import { moveWithinSeries } from '../../../domain/downloads/automation';
 import type { DownloadRow } from '../../../domain/downloads/types';
 import { Button, EmptyState, Screen, SectionHeader, Text, TextButton } from '../../../ui/components';
 import { ProgressBar } from '../../../ui/components/media';
@@ -9,6 +10,7 @@ import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useServices, useStoreVersion } from '../../shared/services';
+import { DraggableRow } from '../components/DraggableRow';
 
 /** More › Download queue (downloads.md › Queue screen). */
 export function DownloadQueueScreen({ navigation }: RootScreenProps<'DownloadQueue'>) {
@@ -106,20 +108,26 @@ export function DownloadQueueScreen({ navigation }: RootScreenProps<'DownloadQue
             </View>
           )}
           renderItem={({ item: r }) => (
-            <View testID={`queue-item-${r.chapterId}`} style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1}>{r.chapterName}</Text>
-                  <Text variant="caption" muted>
-                    {[t(`queue.state.${r.state}`), r.pagesTotal ? `${r.pagesDone}/${r.pagesTotal}` : null, r.error ? t(`error.${r.error}`, { defaultValue: r.error, source: r.sourceId }) : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
+            <DraggableRow
+              testID={`queue-row-${r.chapterId}`}
+              handleLabel={t('queue.drag', { name: r.chapterName })}
+              onMove={(rows) => downloadQueue.reorder(moveWithinSeries(downloadQueue.queue(), r.chapterId, rows))}
+            >
+              <View testID={`queue-item-${r.chapterId}`} style={{ paddingEnd: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1}>{r.chapterName}</Text>
+                    <Text variant="caption" muted>
+                      {[t(`queue.state.${r.state}`), r.pagesTotal ? `${r.pagesDone}/${r.pagesTotal}` : null, r.error ? t(`error.${r.error}`, { defaultValue: r.error, source: r.sourceId }) : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <TextButton testID={`queue-menu-${r.chapterId}`} label="⋯" onPress={() => itemMenu(r)} />
                 </View>
-                <TextButton testID={`queue-menu-${r.chapterId}`} label="⋯" onPress={() => itemMenu(r)} />
+                {r.state === 'downloading' ? <ProgressBar progress={r.pagesTotal ? r.pagesDone / r.pagesTotal : null} /> : null}
               </View>
-              {r.state === 'downloading' ? <ProgressBar progress={r.pagesTotal ? r.pagesDone / r.pagesTotal : null} /> : null}
-            </View>
+            </DraggableRow>
           )}
         />
       )}

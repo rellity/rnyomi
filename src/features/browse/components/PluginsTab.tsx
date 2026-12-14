@@ -108,7 +108,7 @@ export function PluginsTab() {
         </View>
       }
       renderSectionHeader={({ section }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: spacing.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingEnd: spacing.sm }}>
           <SectionHeader title={section.title} />
           {section.updateAll ? (
             <TextButton

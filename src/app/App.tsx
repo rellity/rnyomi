@@ -1,8 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { SecureScreen } from '../features/shared/SecureScreen';
 import { ServicesProvider, useSetting } from '../features/shared/services';
 import { initI18n } from '../i18n';
 import { ThemeProvider } from '../ui/theme/ThemeContext';
@@ -27,13 +29,16 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <ServicesProvider services={result.services}>
-        <ThemedRoot>
-          <RootNavigator />
-        </ThemedRoot>
-      </ServicesProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ServicesProvider services={result.services}>
+          <SecureScreen />
+          <ThemedRoot>
+            <RootNavigator />
+          </ThemedRoot>
+        </ServicesProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -112,6 +113,7 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
     const id = series.open(sourceId, m);
     const wasIn = library.getSeries(id)?.inLibrary ?? false;
     library.setInLibrary([id], !wasIn);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
     setSnack({
       text: wasIn ? t('catalogue.removed', { title: m.title }) : t('catalogue.added', { title: m.title }),
       action: { label: t('common.undo'), onPress: () => library.setInLibrary([id], wasIn) },

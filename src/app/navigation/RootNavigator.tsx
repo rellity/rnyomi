@@ -35,6 +35,8 @@ import type { RootStackParamList, TabParamList } from '../../features/shared/nav
 import { useSetting } from '../../features/shared/services';
 import { useTheme } from '../../ui/theme/ThemeContext';
 
+import { withShareLinks } from './shareLinks';
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
 
@@ -60,6 +62,8 @@ export const linking: LinkingOptions<RootStackParamList> = {
     },
   },
 };
+
+const appLinking = withShareLinks(linking);
 
 function Tabs() {
   const { t } = useTranslation();
@@ -110,7 +114,7 @@ export function RootNavigator() {
   }, [theme]);
 
   return (
-    <NavigationContainer theme={navTheme} linking={linking}>
+    <NavigationContainer theme={navTheme} linking={appLinking}>
       <Stack.Navigator>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
         <Stack.Screen name="SeriesDetails" component={SeriesDetailsScreen} options={{ title: '' }} />

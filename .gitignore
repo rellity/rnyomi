@@ -42,3 +42,6 @@ yarn-error.*
 
 # test output
 coverage/
+
+# local native module build output
+modules/*/android/build/

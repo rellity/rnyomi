@@ -1,20 +1,21 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AppState,
-  FlatList,
-  Pressable,
-  StatusBar,
-  View,
-  type GestureResponderEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { Alert, AppState, FlatList, StatusBar, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import {
+  autoBackground,
+  brightnessOverlay,
+  colorFilterOverlay,
+  displayItems,
+  itemOfPage,
+  pageFilters,
+  volumeAction,
+  type Half,
+} from '../../../domain/reader/display';
+import { tapAction, tapGrid, type TapAction } from '../../../domain/reader/layout';
 import type { ReaderPage } from '../../../domain/reader/pages';
 import { isWebtoon } from '../../../domain/reader/rules';
-import { tapAction, tapGrid, type TapAction } from '../../../domain/reader/layout';
 import { Button, EmptyState, Text } from '../../../ui/components';
 import { spacing } from '../../../ui/theme/tokens';
 import { describeError } from '../../shared/errors';
@@ -24,9 +25,10 @@ import { PageView } from '../components/PageView';
 import { ReaderOverlay } from '../components/ReaderOverlay';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
 import { TransitionView } from '../components/TransitionView';
+import { ZoomableView, type EdgeDir } from '../components/ZoomableView';
 import { createReaderController } from '../controller';
 
-type Item = { kind: 'prev' } | { kind: 'next' } | { kind: 'page'; page: ReaderPage };
+type Item = { kind: 'prev' } | { kind: 'next' } | { kind: 'page'; page: ReaderPage; half?: Half };
 type Viewable = { index?: number | null; item: Item };
 
 const BACKGROUNDS = { black: '#000', gray: '#808080', white: '#fff', auto: '#000' } as const;
@@ -36,11 +38,14 @@ const ZONE_COLORS: Record<TapAction, string> = { prev: 'rgba(52,152,219,0.45)', 
 export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const { t } = useTranslation();
   const services = useServices();
+  const tools = services.reader.tools ?? null;
+  const device = services.device;
   const [rc] = useState(() => createReaderController(services));
   const st = useSyncExternalStore(rc.subscribe, rc.getState);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [overlay, setOverlay] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const [tapLayout] = useSetting('reader.tapLayout');
   const [tapInvert] = useSetting('reader.tapInvert');
   const [showZones] = useSetting('reader.showTapZonesOnOpen');
@@ -52,6 +57,19 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [keepOn] = useSetting('reader.keepScreenOn');
   const [incognito] = useSetting('reader.incognito');
   const [sidePadding] = useSetting('reader.webtoonSidePadding');
+  const [cropBorders] = useSetting('reader.cropBorders');
+  const [dualSplit] = useSetting('reader.dualPageSplit');
+  const [orientation] = useSetting('reader.orientation');
+  const [volumeKeys] = useSetting('reader.volumeKeys');
+  const [volumeInvert] = useSetting('reader.volumeKeysInvert');
+  const [grayscale] = useSetting('reader.grayscale');
+  const [invert] = useSetting('reader.invert');
+  const [brightness] = useSetting('reader.brightness');
+  const [colorFilter] = useSetting('reader.colorFilter');
+  const [zoomStart] = useSetting('reader.zoomStart');
+  // Natural page sizes (dual-page split) and edge colours (automatic background), per page index.
+  const [sizes, setSizes] = useState<{ gen: number; map: Map<number, { w: number; h: number }> }>({ gen: -1, map: new Map() });
+  const [edges, setEdges] = useState<{ gen: number; map: Map<number, string> }>({ gen: -1, map: new Map() });
   const list = useRef<FlatList<Item>>(null);
   const scrollY = useRef(0);
 
@@ -79,17 +97,48 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     return () => clearTimeout(h);
   }, [zonesVisible]);
 
+  // reader.orientation, released when leaving the reader.
+  useEffect(() => {
+    if (!device) return;
+    let release: (() => void) | null = null;
+    let live = true;
+    void device.lockOrientation(orientation).then((r) => (live ? (release = r) : r()));
+    return () => {
+      live = false;
+      release?.();
+    };
+  }, [device, orientation]);
+
   const mode = st.mode;
   const webtoon = isWebtoon(mode);
   const horizontal = mode === 'paged_ltr' || mode === 'paged_rtl';
   const rtl = mode === 'paged_rtl';
-  const items = useMemo<Item[]>(() => [{ kind: 'prev' }, ...st.pages.map((page) => ({ kind: 'page' as const, page })), { kind: 'next' }], [st.pages]);
+  const split = dualSplit === 'auto' && !webtoon;
+  const pageSizes = sizes.gen === st.generation ? sizes.map : null;
+  const items = useMemo<Item[]>(() => {
+    const display = displayItems(st.pages.length, pageSizes ?? new Map(), split, rtl);
+    return [{ kind: 'prev' }, ...display.map((d) => ({ kind: 'page' as const, page: st.pages[d.page]!, ...(d.half ? { half: d.half } : {}) })), { kind: 'next' }];
+  }, [st.pages, pageSizes, split, rtl]);
+  const positionOfPage = useCallback(
+    (page: number) => 1 + itemOfPage(items.slice(1, -1).map((i) => ({ page: i.kind === 'page' ? i.page.index : 0 })), page),
+    [items],
+  );
+  const pageOfPosition = (position: number) => {
+    const it = items[position];
+    if (!it) return st.page;
+    if (it.kind === 'page') return it.page.index;
+    return it.kind === 'prev' ? -1 : st.pages.length;
+  };
   const load = useCallback((p: ReaderPage) => rc.image(p), [rc]);
   const sourceName = st.series ? (services.sources.info(st.series.sourceId)?.name ?? st.series.sourceId) : '';
 
+  // The pager position (items include transitions and split halves).
+  const posRef = useRef(-1);
   const pageChanged = (position: number) => {
-    if (position - 1 !== st.page) setOverlay(false); // RDR-03
-    rc.setPage(position - 1);
+    posRef.current = position;
+    const page = pageOfPosition(position);
+    if (page !== st.page) setOverlay(false); // RDR-03
+    rc.setPage(page);
   };
 
   const goTo = (position: number, animated = true) => {
@@ -98,25 +147,63 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     pageChanged(clamped);
   };
 
-  const step = async (dir: 1 | -1) => {
+  // After a spread is split, keep the current page in view.
+  const itemCount = items.length;
+  useEffect(() => {
+    if (!split || webtoon || st.page < 0) return;
+    list.current?.scrollToIndex({ index: positionOfPage(st.page), animated: false });
+    // Only when the number of items changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemCount]);
+
+  const currentPosition = () => {
+    const known = posRef.current;
+    if (known >= 0 && known < items.length && pageOfPosition(known) === st.page) return known;
+    if (st.page < 0) return 0;
+    if (st.page >= st.pages.length) return items.length - 1;
+    return positionOfPage(st.page);
+  };
+
+  const step = (dir: 1 | -1) => {
     if (!size) return;
     if (webtoon) {
       // RDR-04: scroll by 75 % of the viewport.
       list.current?.scrollToOffset({ offset: Math.max(0, scrollY.current + dir * size.height * 0.75), animated: true });
       return;
     }
-    const position = st.page + 1;
+    const position = currentPosition();
     if (dir === 1 && position >= items.length - 1) return void rc.goChapter(1);
     if (dir === -1 && position <= 0) return void rc.goChapter(-1);
     goTo(position + dir);
   };
 
-  const onTap = (e: GestureResponderEvent) => {
+  const onTap = (x: number, y: number) => {
     if (!size) return;
-    const action = tapAction(tapLayout, tapInvert, mode, e.nativeEvent.pageX, e.nativeEvent.pageY, size.width, size.height);
+    const action = tapAction(tapLayout, tapInvert, mode, x, y, size.width, size.height);
     if (action === 'menu') setOverlay((o) => !o);
-    else void step(action === 'next' ? 1 : -1);
+    else step(action === 'next' ? 1 : -1);
   };
+
+  // RDR-05: dragging past the edge of a zoomed page turns the page.
+  const onEdge = (d: EdgeDir) => {
+    if (horizontal) {
+      const forward = d === 'left' ? !rtl : rtl;
+      step(forward ? 1 : -1);
+    } else if (mode === 'paged_vertical') {
+      if (d === 'up') step(1);
+      if (d === 'down') step(-1);
+    }
+  };
+
+  // Volume keys: only while the overlay is hidden (reader spec, Volume keys).
+  const stepRef = useRef(step);
+  useLayoutEffect(() => {
+    stepRef.current = step;
+  });
+  useEffect(() => {
+    if (!device || !volumeKeys || overlay || sheet) return;
+    return device.captureVolumeKeys((key) => stepRef.current(volumeAction(key, volumeInvert) === 'next' ? 1 : -1));
+  }, [device, volumeKeys, volumeInvert, overlay, sheet]);
 
   const onPagedScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!size) return;
@@ -141,8 +228,87 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     viewableRef.current(lastItem?.kind === 'next' ? last - 1 : idx[0]!);
   });
 
-  const bg = BACKGROUNDS[background];
+  const gen = st.generation;
+  const onSize = useCallback(
+    (index: number, w: number, h: number) =>
+      setSizes((s) => {
+        const base = s.gen === gen ? s.map : new Map<number, { w: number; h: number }>();
+        const old = base.get(index);
+        if (old && old.w === w && old.h === h) return s;
+        const map = new Map(base);
+        map.set(index, { w, h });
+        return { gen, map };
+      }),
+    [gen],
+  );
+  const onAnalysis = useCallback(
+    (index: number, a: { background: string }) =>
+      setEdges((s) => {
+        const base = s.gen === gen ? s.map : new Map<number, string>();
+        if (base.get(index) === a.background) return s;
+        const map = new Map(base);
+        map.set(index, a.background);
+        return { gen, map };
+      }),
+    [gen],
+  );
+  // Stable per-page callbacks, so PageView effects do not re-run on every render.
+  const sizeCbs = useRef(new Map<string, (w: number, h: number) => void>());
+  const analysisCbs = useRef(new Map<string, (a: { background: string }) => void>());
+  const sizeCb = (key: string, index: number) => {
+    let f = sizeCbs.current.get(key);
+    if (!f) sizeCbs.current.set(key, (f = (w: number, h: number) => onSize(index, w, h)));
+    return f;
+  };
+  const analysisCb = (key: string, index: number) => {
+    let f = analysisCbs.current.get(key);
+    if (!f) analysisCbs.current.set(key, (f = (a: { background: string }) => onAnalysis(index, a)));
+    return f;
+  };
+  useEffect(() => {
+    sizeCbs.current.clear();
+    analysisCbs.current.clear();
+  }, [gen, onSize, onAnalysis]);
+
+  const pageEdge = edges.gen === st.generation ? edges.map.get(st.page) : undefined;
+  const bg = background === 'auto' ? autoBackground(pageEdge ?? null) : BACKGROUNDS[background];
   const total = st.pages.length;
+  const filters = pageFilters(grayscale, invert);
+  const dim = brightnessOverlay(brightness);
+  const tint = colorFilterOverlay(colorFilter);
+
+  const share = async () => {
+    const page = st.pages[st.page];
+    if (!page || !tools || !st.chapter) return;
+    const ok = await rc.image(page).then((img) => tools.share(img, `${st.chapter!.name} – ${st.page + 1}`), () => false);
+    if (!ok) Alert.alert(t('reader.shareFailed'));
+  };
+
+  const renderPage = (item: Extract<Item, { kind: 'page' }>, pageW: number) => {
+    const key = `${item.page.index}${item.half ?? ''}`;
+    return (
+      <PageView
+        page={item.page}
+        load={load}
+        width={pageW}
+        height={size!.height}
+        webtoon={webtoon}
+        scaleType={scaleType}
+        sourceName={sourceName}
+        pageNumber={item.page.index + 1}
+        {...(item.half ? { half: item.half } : {})}
+        cropBorders={cropBorders}
+        wantAnalysis={background === 'auto'}
+        tools={tools}
+        zoomStart={zoomStart}
+        rtl={rtl}
+        knownSize={pageSizes?.get(item.page.index)}
+        onSize={sizeCb(key, item.page.index)}
+        onAnalysis={analysisCb(key, item.page.index)}
+        onOpenWebView={item.page.kind === 'remote' && item.page.info.pageUrl ? () => navigation.navigate('WebView', { url: item.page.kind === 'remote' ? item.page.info.pageUrl! : '' }) : undefined}
+      />
+    );
+  };
 
   const body = () => {
     if (!size || !st.chapter) {
@@ -154,7 +320,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     if (st.load.status === 'error') return null;
     const pad = webtoon ? Math.round((size.width * sidePadding) / 100) : 0;
     const pageW = size.width - pad * 2;
-    return (
+    const initial = st.initialPage < 0 ? 0 : positionOfPage(st.initialPage);
+    const pager = (
       <FlatList
         ref={list}
         key={`${st.generation}-${mode}`}
@@ -163,9 +330,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         horizontal={horizontal}
         inverted={rtl}
         pagingEnabled={!webtoon}
+        scrollEnabled={webtoon || !zoomed}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
-        initialScrollIndex={st.initialPage + 1}
+        initialScrollIndex={initial}
         getItemLayout={webtoon ? undefined : (_d, index) => ({ length: horizontal ? size.width : size.height, offset: (horizontal ? size.width : size.height) * index, index })}
         onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: false }), 50)}
         onMomentumScrollEnd={webtoon ? undefined : onPagedScrollEnd}
@@ -177,44 +345,70 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         windowSize={5}
         initialNumToRender={3}
         maxToRenderPerBatch={3}
-        keyExtractor={(it, i) => (it.kind === 'page' ? `p${it.page.index}` : `${it.kind}${i}`)}
+        keyExtractor={(it, i) => (it.kind === 'page' ? `p${it.page.index}${it.half ?? ''}` : `${it.kind}${i}`)}
         ItemSeparatorComponent={mode === 'webtoon_gaps' ? () => <View style={{ height: 16 }} /> : undefined}
-        renderItem={({ item }) => (
-          <Pressable onPress={onTap} accessible={false} style={{ paddingHorizontal: pad }}>
-            {item.kind === 'page' ? (
-              <PageView
-                page={item.page}
-                load={load}
-                width={pageW}
+        renderItem={({ item }) => {
+          if (item.kind === 'page') {
+            if (webtoon) return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
+            return (
+              <ZoomableView
+                key={`${st.generation}-${item.page.index}${item.half ?? ''}`}
+                testID={`page-zoom-${item.page.index + 1}${item.half ? `-${item.half}` : ''}`}
+                width={size.width}
                 height={size.height}
-                webtoon={webtoon}
-                scaleType={scaleType}
-                sourceName={sourceName}
-                pageNumber={item.page.index + 1}
-                onOpenWebView={item.page.kind === 'remote' && item.page.info.pageUrl ? () => navigation.navigate('WebView', { url: item.page.kind === 'remote' ? item.page.info.pageUrl! : '' }) : undefined}
-              />
-            ) : (
-              <TransitionView
-                dir={item.kind === 'next' ? 1 : -1}
-                from={st.chapter!}
-                to={item.kind === 'next' ? st.next : st.prev}
-                width={pageW}
-                height={webtoon ? size.height * 0.6 : size.height}
-                nextError={item.kind === 'next' && st.nextLoad.status === 'error' ? st.nextLoad.error : null}
-                onRetry={() => rc.retryNext()}
-                onGo={() => void rc.goChapter(item.kind === 'next' ? 1 : -1)}
-              />
-            )}
-          </Pressable>
-        )}
+                onTap={onTap}
+                onZoomChange={setZoomed}
+                onEdge={onEdge}
+                initialX={0}
+              >
+                {renderPage(item, pageW)}
+              </ZoomableView>
+            );
+          }
+          const transition = (
+            <TransitionView
+              dir={item.kind === 'next' ? 1 : -1}
+              from={st.chapter!}
+              to={item.kind === 'next' ? st.next : st.prev}
+              width={pageW}
+              height={webtoon ? size.height * 0.6 : size.height}
+              nextError={item.kind === 'next' && st.nextLoad.status === 'error' ? st.nextLoad.error : null}
+              onRetry={() => rc.retryNext()}
+              onGo={() => void rc.goChapter(item.kind === 'next' ? 1 : -1)}
+            />
+          );
+          return webtoon ? (
+            <View style={{ paddingHorizontal: pad }}>{transition}</View>
+          ) : (
+            <ZoomableView key={item.kind} testID={`page-zoom-${item.kind}`} width={size.width} height={size.height} onTap={onTap}>
+              {transition}
+            </ZoomableView>
+          );
+        }}
       />
+    );
+    // Webtoon: the whole strip zooms; vertical scrolling stays with the list (RDR-05).
+    return webtoon ? (
+      <ZoomableView testID="webtoon-zoom" width={size.width} height={size.height} onTap={onTap} axis="x">
+        {pager}
+      </ZoomableView>
+    ) : (
+      pager
     );
   };
 
   return (
     <View testID="reader" style={{ flex: 1, backgroundColor: bg }} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <StatusBar hidden={fullscreen && !overlay} />
-      {body()}
+      <View testID="reader-content" style={{ flex: 1, ...(filters.length ? { filter: filters } : {}) }}>
+        {body()}
+      </View>
+      {tint ? (
+        <View testID="reader-color-filter" pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: tint.color, ...(tint.blend ? { mixBlendMode: tint.blend as 'multiply' } : {}) }} />
+      ) : null}
+      {dim ? (
+        <View testID="reader-brightness" pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dim.color, opacity: dim.opacity, ...(dim.blend ? { mixBlendMode: dim.blend } : {}) }} />
+      ) : null}
       {st.load.status === 'error' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
           <EmptyState title={describeError(t, st.load.error, sourceName).message} />
@@ -255,8 +449,9 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
           hasNext={!!st.next}
           onBack={() => navigation.goBack()}
           onBookmark={() => rc.setBookmark(!st.chapter!.bookmark)}
+          {...(tools && st.page >= 0 && st.page < total ? { onShare: () => void share() } : {})}
           onSettings={() => setSheet(true)}
-          onSeek={(i) => goTo(i + 1, false)}
+          onSeek={(i) => goTo(positionOfPage(i), false)}
           onPrevChapter={() => void rc.goChapter(-1)}
           onNextChapter={() => void rc.goChapter(1)}
         />

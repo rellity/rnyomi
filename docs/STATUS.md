@@ -139,3 +139,66 @@ Delivered:
 3. Add a zoomable page view (RDR-05, ARC-04).
 4. Add FLAG_SECURE for incognito (NFR-21).
 5. Add NetInfo for DL-07.
+
+## Post-M5 — native work and remaining gaps
+
+This round closed the gaps listed in the M5 final report. None of it has run on a device yet: see "Not verified" below.
+
+**Native module (`modules/rnyomi-native`, Kotlin, autolinked local Expo module).** It is loaded optionally from JS (`requireOptionalNativeModule`), so Jest, web and Expo Go run without it. It provides:
+- `WorkService`: a `dataSync` foreground service (a HeadlessJS task service) with a progress notification and Pause/Resume/Cancel actions. It declares FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS and WAKE_LOCK.
+- Volume-key capture through a `ReactActivityHandler`.
+- Image tools: border analysis (crop and automatic background), tall-page slicing with `BitmapRegionDecoder`, and tile descrambling.
+- Share and VIEW intent links, both at cold start and through `onNewIntent`.
+
+**Implemented:**
+- **DL-02 / LIB-09:** `BackgroundWork` runs the foreground service while downloads or a library refresh have work. Notification actions pause, resume or cancel. A headless task keeps the JS runtime alive until both are idle, and POST_NOTIFICATIONS is requested once on API 33+.
+- **DL-07:** `NetworkMonitor` (expo-network). Losing the network, or Wi-Fi when `wifiOnly` is on, sends active chapters back to the queue, and regaining it resumes them. Metered means anything other than Wi-Fi or Ethernet.
+- **RDR-05:**
+  - Pinch, double-tap and pan zoom (gesture-handler and Reanimated). Overscrolling at an edge turns the page.
+  - Zoom start position, dual-page split and border cropping.
+  - Automatic background, and colour, brightness, grayscale and invert filters.
+  - Volume keys, orientation lock and page sharing.
+- **ARC-04:** pages larger than 4096 px on a side are sliced natively and drawn as a stack of slices.
+- **PLG-24:** scrambled pages are descrambled natively at download time, so no `tiles.json` sidecar is written. Without the module, the sidecar fallback remains.
+- **NFR-21:** `app.secureScreen` (always or incognito) is applied with expo-screen-capture (FLAG_SECURE).
+- **ARC-06:** SEND `text/plain` and VIEW http/https intent filters; shared links open the Open link screen.
+- **Storage (SAF):**
+  - Settings › Downloads › Location picks a folder through the system picker, and Settings › Local source › Folders adds scan folders.
+  - `RoutingFileSystem` sends `saf:` paths to a SAF-backed file system.
+  - Existing downloads keep their absolute paths, so they stay readable after the location changes.
+- **DAT-10:** local covers that no library series references are pruned at startup, which keeps catalogue Undo working.
+- **DL-04:** an in-memory LRU of page bytes, so preloading and reading do not fetch the same image twice.
+- **BRW-04:** a haptic tick on long-press.
+- **DL-08:** drag-to-reorder in the download queue.
+- **NFR-14:**
+  - A contrast test over all theme tokens. It found and fixed the light theme's `tabInactive`, which was 4.40:1 on raised surfaces.
+  - A 48 dp touch-target audit of rendered controls that declare a size.
+  - A source scan that rejects `allowFontScaling={false}` and `maxFontSizeMultiplier`.
+  - Reanimated animations follow the system reduced-motion setting.
+- **NFR-15:** layout outside the reader uses start/end (checked by a source scan), and the generated manifest has `supportsRtl="true"`.
+- **Fixes in `expoFileSystem`:** `write` and `move` were not awaited, and `readRange` closed its handle before the read finished.
+
+**Verified here:**
+- `npm run ci` is green: 46 suites, 436 tests, coverage floors, denylist, and traceability (116 of 130 requirements tagged; every U/I requirement is tagged).
+- `expo export --platform android` bundles 1743 modules, about 7.5 MB of Hermes bytecode.
+- `expo prebuild --platform android` succeeds, and the generated manifest contains the SEND and VIEW filters.
+- `expo-modules-autolinking resolve` finds `rnyomi-native`.
+
+**Not verified:**
+- **The Kotlin has never been compiled** (there is no Android SDK here). Expect possible compile fixes on the first Gradle build.
+- Everything device-level:
+  - the foreground service and its notification actions;
+  - volume keys, FLAG_SECURE and orientation locks;
+  - the SAF picker and permission persistence across restarts;
+  - share and VIEW intents;
+  - gesture feel, slicing and descrambling on real images;
+  - TalkBack, 200 % font and Arabic layouts;
+  - all F/M/E requirements listed by `check:trace`.
+
+**Deviations that remain:**
+- Plugins still run on the JS thread (asm.js QuickJS), not in a native JSI runtime.
+- The reader uses JS pagers with gesture-handler zoom instead of a native page view.
+- Webtoon zoom scales the whole list horizontally only; vertical movement stays with the list's scrolling.
+- Brightness below the system level is drawn as a dark overlay; the window brightness is not changed.
+- The `dataSync` foreground service type is limited to about 6 hours a day on Android 15+. Past that, work pauses until the app is opened again.
+- SAF moves work only within one parent folder (as a rename) or as copies of single files. Changing the download location does not move existing downloads, which matches the spec.

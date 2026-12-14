@@ -190,6 +190,14 @@ export class LibraryStore implements LibraryRepository {
     return r.changes;
   }
 
+  /** DAT-10: clears `coverLocal` on series that left the library; returns the cover URIs still in use. */
+  releaseLocalCovers(): Set<string> {
+    this.db.run('UPDATE manga SET coverLocal = NULL WHERE inLibrary = 0 AND coverLocal IS NOT NULL');
+    return new Set(
+      this.db.all<{ coverLocal: string }>('SELECT coverLocal FROM manga WHERE coverLocal IS NOT NULL').map((r) => r.coverLocal),
+    );
+  }
+
   libraryUrls(sourceId: string): Set<string> {
     return new Set(this.db.all<{ url: string }>('SELECT url FROM manga WHERE sourceId = ? AND inLibrary = 1', [sourceId]).map((r) => r.url));
   }

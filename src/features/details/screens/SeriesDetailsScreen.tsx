@@ -272,7 +272,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           ) : null}
         </View>
       ) : fabLabel && resume.kind !== 'none' ? (
-        <View style={{ position: 'absolute', right: spacing.lg, bottom: spacing.lg }}>
+        <View style={{ position: 'absolute', end: spacing.lg, bottom: spacing.lg }}>
           <Button testID="fab" label={fabLabel} onPress={() => read(resume.chapter)} />
         </View>
       ) : null}

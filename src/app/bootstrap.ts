@@ -12,8 +12,18 @@ import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
 import { DownloadStore } from '../data/downloads/DownloadStore';
 import { SourcePageFetcher } from '../data/downloads/SourcePageFetcher';
-import { coversDir, defaultRoot, ExpoFileSystem } from '../data/files/expoFileSystem';
+import { shareAsync } from 'expo-sharing';
+
+import { ExpoReaderDevice } from '../data/native/ExpoReaderDevice';
+import { NativeWorkPort } from '../data/native/NativeWorkPort';
+import { rnyomiNative } from '../data/native/RnyomiNative';
+import { NativePageTools } from '../data/reader/PageTools';
+import { NetworkMonitor } from '../data/net/NetworkMonitor';
+import { coversDir, defaultRoot, ExpoFileSystem, pagesCacheDir } from '../data/files/expoFileSystem';
+import { openSafTree, pickSafFolder } from '../data/files/expoSaf';
+import { RoutingFileSystem, SafFileSystem, safLabel } from '../data/files/safFileSystem';
 import { CoverStore } from '../data/library/CoverStore';
+import { cachingFetchBytes } from '../data/reader/byteCache';
 import { fetchBytesWith, PageImagePipeline } from '../data/reader/PageImagePipeline';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
 import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
@@ -24,6 +34,7 @@ import { LocalSource } from '../domain/local/LocalSource';
 import { SeriesService } from '../domain/library/SeriesService';
 import { ChapterLoader } from '../domain/reader/pages';
 import { ProgressTracker } from '../domain/reader/ProgressTracker';
+import { BackgroundWork, type WorkTexts } from '../domain/work/BackgroundWork';
 import type { Services } from '../features/shared/services';
 import { i18n } from '../i18n';
 
@@ -55,13 +66,16 @@ export function createServices(db: Database): Services {
   const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb));
   const library = new LibraryStore(db);
   library.collectGarbage(); // DAT-04
-  const fs = new ExpoFileSystem();
-  const fetchBytes = fetchBytesWith((...a) => fetch(...a));
+  // App storage plus user-picked SAF folders (downloads.location, local.folders).
+  const fs = new RoutingFileSystem(new ExpoFileSystem(), new SafFileSystem(openSafTree));
+  const fetchBytes = cachingFetchBytes(fetchBytesWith((...a) => fetch(...a))); // DL-04 reuse
   const root = defaultRoot();
   const local = new LocalSource(fs, () => [joinPath(root, 'local'), ...settings.get('local.folders')]);
   sources.setLocalSource(local);
   const covers = new CoverStore({ fs, dir: coversDir, library, sources, fetchBytes });
+  void covers.prune().catch(() => undefined); // DAT-10
   const series = new SeriesService({ library, sources, covers });
+  const net = new NetworkMonitor();
   const downloadQueue = new DownloadStore(db);
   downloadQueue.subscribe(() => library.notifyChanged()); // downloaded flags and counts
   const downloads = new Downloader({
@@ -70,7 +84,10 @@ export function createServices(db: Database): Services {
     sources,
     fetcher: new SourcePageFetcher(sources, fetchBytes),
     fs,
-    root: () => joinPath(root, 'downloads'),
+    root: () => {
+      const loc = settings.get('downloads.location');
+      return joinPath(loc === 'appSpecific' ? root : loc, 'downloads');
+    },
     settings: {
       concurrentSources: () => settings.get('downloads.concurrentSources'),
       pagesPerChapter: () => settings.get('downloads.pagesPerChapter'),
@@ -79,7 +96,15 @@ export function createServices(db: Database): Services {
       keepBookmarked: () => settings.get('downloads.keepBookmarked'),
       wifiOnly: () => settings.get('downloads.wifiOnly'),
     },
+    network: net.current,
+    descramble: async (uri, t) => {
+      const m = rnyomiNative();
+      if (!m) return false;
+      await m.descrambleImage(uri, uri, t.cols, t.rows, t.order);
+      return true;
+    },
   });
+  net.subscribe(() => downloads.networkChanged());
   // DAT-05 on startup, then resume any queued work.
   void downloads
     .reconcile()
@@ -90,7 +115,15 @@ export function createServices(db: Database): Services {
     () => settings.get('library.refresh.skipCompleted'),
     (summary) => downloads.enqueue(newChaptersToQueue(summary, library, settings.get('downloads.autoDownloadNew'))),
   );
+  const tools = new NativePageTools({
+    fs,
+    cacheDir: pagesCacheDir,
+    fetchBytes,
+    native: rnyomiNative,
+    share: (uri, mime, title) => shareAsync(uri, { ...(mime ? { mimeType: mime } : {}), dialogTitle: title }),
+  });
   const reader = {
+    tools,
     loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytes), local: downloads, localSource: local }),
     tracker: () =>
       new ProgressTracker({
@@ -102,14 +135,42 @@ export function createServices(db: Database): Services {
           downloads.enqueue(aheadToQueue(library, c, settings.get('downloads.downloadAhead'), (id) => downloadQueue.get(id) !== null)),
       }),
   };
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader };
+  // DL-02 / LIB-09: hold a foreground service while downloads or a refresh run.
+  const texts = (): WorkTexts => ({
+    refreshing: (done, total) => i18n.t('work.refreshing', { done, total }),
+    downloading: (count) => i18n.t('work.downloading', { count }),
+    waiting: (reason) => i18n.t(`queue.waiting.${reason}`),
+    pause: i18n.t('work.pause'),
+    cancel: i18n.t('work.cancel'),
+  });
+  const work = new BackgroundWork({
+    port: new NativeWorkPort(() => i18n.t('work.channel')),
+    downloads,
+    queue: downloadQueue,
+    refresher,
+    texts,
+  });
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, device: new ExpoReaderDevice(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**
  * Composition root. Opens the database, runs migrations before any UI reads
  * data (DAT-08) and builds the services.
  */
+let booted: Extract<BootResult, { status: 'ready' }> | null = null;
+
+/**
+ * Boots once per JS runtime: the UI and the headless background task
+ * (`RnyomiWork`, started by the native work service) share the same services.
+ */
 export function boot(): BootResult {
+  if (booted) return booted;
+  const r = bootFresh();
+  if (r.status === 'ready') booted = r;
+  return r;
+}
+
+function bootFresh(): BootResult {
   let raw: ReturnType<typeof openExpoDriver> | null = null;
   try {
     raw = openExpoDriver(DB_NAME);

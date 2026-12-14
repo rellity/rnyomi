@@ -52,11 +52,11 @@ export class ExpoFileSystem implements FileSystem {
   }
 
   async writeBytes(p: string, data: Uint8Array) {
-    (await this.fresh(p)).write(data);
+    await (await this.fresh(p)).write(data);
   }
 
   async writeText(p: string, text: string) {
-    (await this.fresh(p)).write(text);
+    await (await this.fresh(p)).write(text);
   }
 
   async readBytes(p: string) {
@@ -67,7 +67,7 @@ export class ExpoFileSystem implements FileSystem {
     const h = new File(toUri(p)).open();
     try {
       h.offset = offset;
-      return h.readBytes(length);
+      return await h.readBytes(length);
     } finally {
       h.close();
     }
@@ -81,8 +81,8 @@ export class ExpoFileSystem implements FileSystem {
     await this.mkdirp(to.slice(0, to.lastIndexOf('/')));
     const e = this.entry(from);
     if (!e) throw new Error(`missing ${from}`);
-    if (e instanceof Directory) e.move(new Directory(toUri(to)));
-    else e.move(new File(toUri(to)));
+    if (e instanceof Directory) await e.move(new Directory(toUri(to)));
+    else await e.move(new File(toUri(to)));
   }
 
   async remove(p: string) {
@@ -107,3 +107,6 @@ export const defaultRoot = () => fromUri(new Directory(Paths.document, 'rnyomi')
 
 /** DAT-10 persistent covers (`files/covers`). */
 export const coversDir = () => fromUri(new Directory(Paths.document, 'covers').uri);
+
+/** Reader page files for native image work (crop analysis, slices, share). Cleared by the OS. */
+export const pagesCacheDir = () => fromUri(new Directory(Paths.cache, 'pages').uri);

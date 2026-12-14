@@ -38,6 +38,12 @@ export interface DownloaderOptions {
   root: () => string;
   settings: DownloaderSettings;
   network?: () => { connected: boolean; metered: boolean };
+  /**
+   * PLG-24: rewrites a tiled page in place as the descrambled image. Returns
+   * false when it cannot (no native support), and the page is then kept
+   * scrambled with a tiles.json entry the reader applies.
+   */
+  descramble?: (fileUri: string, tiles: { cols: number; rows: number; order: number[] }) => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
   /** Re-checks a waiting queue (network / Wi-Fi) after this delay. DL-07: ≤ 10 s. */
   recheckMs?: number;
@@ -114,6 +120,22 @@ export class Downloader implements LocalChapterPages {
 
   resume(): void {
     this.set({ paused: false, waiting: null });
+    this.pump();
+  }
+
+  /**
+   * DL-07: call when connectivity changes. Losing the network (or Wi-Fi with
+   * `wifiOnly`) stops active chapters, which go back to `queued`; regaining it
+   * resumes the queue at once instead of waiting for the next recheck.
+   */
+  networkChanged(): void {
+    const net = this.o.network?.() ?? { connected: true, metered: false };
+    if (!net.connected || (this.o.settings.wifiOnly() && net.metered)) {
+      for (const a of this.active.values()) {
+        a.reason = 'network';
+        a.ctrl.abort();
+      }
+    }
     this.pump();
   }
 
@@ -247,7 +269,8 @@ export class Downloader implements LocalChapterPages {
             const r = await this.withRetry(() => this.fetchPage(series.sourceId, p, signal), signal);
             const name = pageFileName(i, total, EXT_BY_MIME[r.mime] ?? 'img');
             await this.o.fs.writeBytes(joinPath(tmp, name), r.bytes);
-            if (r.tiles) {
+            const plain = r.tiles && this.o.descramble ? await this.o.descramble(this.o.fs.uri(joinPath(tmp, name)), r.tiles).catch(() => false) : false;
+            if (r.tiles && !plain) {
               tiles[name] = r.tiles;
               await this.o.fs.writeText(joinPath(tmp, TILES_FILE), JSON.stringify(tiles));
             }

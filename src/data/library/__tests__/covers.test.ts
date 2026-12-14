@@ -39,7 +39,7 @@ async function setup(online = true) {
   const series = new SeriesService({ library, sources, covers });
   const id = series.open('s', { url: '/a', title: 'A' });
   await series.refresh(id);
-  return { dir, library, series, id, requests };
+  return { dir, library, series, id, requests, covers };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -54,6 +54,19 @@ describe('@req DAT-10 library covers are copied to persistent storage', () => {
     expect(files[0]).toMatch(/^[0-9a-f]{40}\.png$/);
     const item = t.library.library({ sort: { by: 'title', desc: false }, filter: { downloaded: 'ignore', unread: 'ignore', started: 'ignore', bookmarked: 'ignore', completed: 'ignore' }, sources: [], search: '' })[0]!;
     expect(item.coverUrl).toBe(`file://${path.join(t.dir, files[0]!)}`);
+  });
+
+  it('prune removes covers of series that left the library, keeps the rest', async () => {
+    const t = await setup();
+    await t.series.addToLibrary(t.id);
+    await settle();
+    await fsp.writeFile(path.join(t.dir, 'stray.png'), PNG);
+    expect(await t.covers.prune()).toBe(1); // only the stray file
+    expect(await fsp.readdir(t.dir)).toHaveLength(1);
+    t.library.setInLibrary([t.id], false);
+    expect(await t.covers.prune()).toBe(1);
+    expect(await fsp.readdir(t.dir)).toEqual([]);
+    expect(t.library.getSeries(t.id)!.coverUrl).toBe('https://img.test/a.png');
   });
 
   it('offline: keeps the remote cover', async () => {

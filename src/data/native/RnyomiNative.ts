@@ -1,0 +1,56 @@
+import { requireOptionalNativeModule, type EventSubscription } from 'expo';
+
+/** State of the background-work notification (DL-02, LIB-09). */
+export interface WorkNotice {
+  title: string;
+  text?: string;
+  progress?: number;
+  max?: number;
+  indeterminate?: boolean;
+  actions?: { id: string; label: string }[];
+}
+
+export interface ImageAnalysis {
+  width: number;
+  height: number;
+  /** Fractions of width/height to trim on each side (0 = none). */
+  crop: { left: number; top: number; right: number; bottom: number };
+  /** Average edge colour, `#RRGGBB`. */
+  background: string;
+}
+
+export interface ImageSlice {
+  uri: string;
+  width: number;
+  height: number;
+}
+
+/** The Kotlin module in modules/rnyomi-native. */
+export interface RnyomiNativeModule {
+  startWork(state: WorkNotice): boolean;
+  updateWork(state: WorkNotice): void;
+  stopWork(): void;
+  isWorkRunning(): boolean;
+  setWorkChannelName(name: string): void;
+  setVolumeKeysEnabled(enabled: boolean): void;
+  analyzeImage(uri: string): Promise<ImageAnalysis>;
+  sliceImage(uri: string, outDir: string, maxSide: number): Promise<ImageSlice[]>;
+  descrambleImage(uri: string, outUri: string, cols: number, rows: number, order: number[]): Promise<string>;
+  getInitialShare(): string | null;
+  addListener(event: 'onWorkAction', fn: (e: { id: string }) => void): EventSubscription;
+  addListener(event: 'onVolumeKey', fn: (e: { key: 'up' | 'down' }) => void): EventSubscription;
+  addListener(event: 'onShare', fn: (e: { url: string }) => void): EventSubscription;
+}
+
+let override: RnyomiNativeModule | null | undefined;
+
+/** null when the native module is not in this build (tests, web, Expo Go). */
+export function rnyomiNative(): RnyomiNativeModule | null {
+  if (override !== undefined) return override;
+  return requireOptionalNativeModule<RnyomiNativeModule>('RnyomiNative');
+}
+
+/** Tests: replace the module (null = absent). Pass undefined to restore. */
+export function setRnyomiNativeForTests(m: RnyomiNativeModule | null | undefined): void {
+  override = m;
+}

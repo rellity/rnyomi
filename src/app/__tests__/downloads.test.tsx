@@ -1,4 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { Alert } from 'react-native';
@@ -81,6 +83,25 @@ describe('@req DL-08 queue screen', () => {
     await fireEvent.press(screen.getByTestId('queue-resume'));
     await idle(h);
     await waitFor(() => expect(screen.getByText(en['queue.empty'])).toBeTruthy());
+  });
+});
+
+describe('@req DL-08 queue drag-to-reorder', () => {
+  it('dragging a row down two rows moves it after them', async () => {
+    const { h, ch } = await setup();
+    h.downloads.pause();
+    const [a, b, c] = ch();
+    h.downloads.enqueue([a!.id, b!.id, c!.id]);
+    await renderScreen(h, DownloadQueueScreen, 'DownloadQueue', undefined);
+    await act(async () =>
+      fireGestureHandler(getByGestureTestId(`queue-row-${a!.id}-drag`), [
+        { state: State.BEGAN },
+        { state: State.ACTIVE, translationY: 0 },
+        { translationY: 120 },
+        { state: State.END, translationY: 120 },
+      ]),
+    );
+    expect(h.downloadQueue.queue().map((r) => r.chapterId)).toEqual([b!.id, c!.id, a!.id]);
   });
 });
 

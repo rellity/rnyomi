@@ -7,7 +7,8 @@ import type { LibraryRefresher } from '../../domain/library/LibraryRefresher';
 import type { SeriesService } from '../../domain/library/SeriesService';
 import type { LibraryRepository } from '../../domain/library/types';
 import type { ProgressTracker } from '../../domain/reader/ProgressTracker';
-import type { ChapterLoader } from '../../domain/reader/pages';
+import type { ReaderDevice } from '../../domain/reader/device';
+import type { ChapterLoader, PageTools } from '../../domain/reader/pages';
 import type { PluginService } from '../../domain/plugins/types';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
@@ -32,7 +33,15 @@ export interface Services {
     loader: ChapterLoader;
     /** A progress tracker for one reader instance (RDR-11..13). */
     tracker: () => ProgressTracker;
+    /** Native page operations (crop, automatic background, slices, share); null when unavailable. */
+    tools?: PageTools | null;
   };
+  /** Volume-key events and native helpers for the reader; absent in tests. */
+  device?: ReaderDevice;
+  /** System folder picker (SAF) for downloads.location and local.folders. */
+  folders?: { pick(): Promise<string | null>; label(path: string): string };
+  /** Background-work holder (DL-02, LIB-09); absent in some tests. */
+  work?: { busy(): boolean; untilIdle(): Promise<void> };
 }
 
 const ServicesContext = createContext<Services | null>(null);

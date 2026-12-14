@@ -5,6 +5,8 @@ import { CatalogueScreen } from '../../features/browse/screens/CatalogueScreen';
 import en from '../../i18n/en.json';
 import { flush, makeServices, mockNav, renderScreen } from '../testing/harness';
 
+jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Medium: 'medium' } }));
+
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNav,
@@ -107,6 +109,8 @@ describe('@req BRW-04 library badge and long-press toggle', () => {
       fireEvent(screen.getByTestId('manga-/s/1'), 'longPress');
     });
     expect(h.library.libraryUrls('fake').has('/s/1')).toBe(true);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect(require('expo-haptics').impactAsync).toHaveBeenCalledWith('medium');
     expect(screen.getByText('Added “Series 1” to library')).toBeTruthy();
     await act(async () => {
       fireEvent.press(screen.getByText(en['common.undo']));

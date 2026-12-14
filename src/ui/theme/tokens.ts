@@ -30,7 +30,7 @@ export const palettes: Record<ThemeName, ColorTokens> = {
     border: '#DAD6E6',
     danger: '#B3261E',
     onDanger: '#FFFFFF',
-    tabInactive: '#6F6A82',
+    tabInactive: '#646078',
   },
   dark: {
     background: '#14121C',

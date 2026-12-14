@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View, type ImageURISource } from 'react-native';
 
+import { croppedLayout, NO_CROP, needsSlicing, type Crop, type Half } from '../../../domain/reader/display';
 import { tileRects } from '../../../domain/reader/layout';
-import type { PageImage, ReaderPage } from '../../../domain/reader/pages';
+import type { PageImage, PageTools, ReaderPage } from '../../../domain/reader/pages';
 import { SourceError } from '../../../domain/sources/errors';
 import { Button, Text } from '../../../ui/components';
 import { spacing } from '../../../ui/theme/tokens';
@@ -31,6 +32,15 @@ export function PageView({
   sourceName,
   onOpenWebView,
   pageNumber,
+  half,
+  cropBorders = false,
+  wantAnalysis = false,
+  tools = null,
+  zoomStart = 'auto',
+  rtl = false,
+  knownSize,
+  onSize,
+  onAnalysis,
 }: {
   page: ReaderPage;
   load: (p: ReaderPage) => Promise<PageImage>;
@@ -42,13 +52,66 @@ export function PageView({
   sourceName: string;
   onOpenWebView?: () => void;
   pageNumber: number;
+  /** Dual-page split: show one half of a spread. */
+  half?: Half;
+  cropBorders?: boolean;
+  /** Analyse even without crop (automatic background). */
+  wantAnalysis?: boolean;
+  tools?: PageTools | null;
+  /** reader.zoomStart for pages wider than the screen (fit height). */
+  zoomStart?: 'auto' | 'left' | 'right' | 'center';
+  rtl?: boolean;
+  /** Natural size already learned by another view of this page (split halves). */
+  knownSize?: { w: number; h: number } | undefined;
+  /** Natural size, once known (dual-page split). */
+  onSize?: (w: number, h: number) => void;
+  onAnalysis?: (a: { background: string }) => void;
 }) {
   const { t } = useTranslation();
   const key = page.kind === 'local' ? page.key : `${page.info.imageUrl ?? page.info.pageUrl}#${page.index}`;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Loaded>({ key, status: 'loading' });
   const [ratio, setRatio] = useState<number | null>(null);
+  const [natural, setNatural] = useState<{ key: string; w: number; h: number } | null>(null);
+  const [crop, setCrop] = useState<{ key: string; crop: Crop } | null>(null);
+  const [slices, setSlices] = useState<{ key: string; list: { uri: string; width: number; height: number }[] } | null>(null);
   const current: Loaded = state.key === key ? state : { key, status: 'loading' };
+  const size = natural?.key === key ? natural : knownSize ? { key, ...knownSize } : null;
+  const pageCrop = cropBorders && crop?.key === key ? crop.crop : NO_CROP;
+  const pageSlices = slices?.key === key ? slices.list : null;
+  const readyImage = current.status === 'ready' ? current.image : null;
+
+  // Crop borders / automatic background: analyse the loaded page natively.
+  useEffect(() => {
+    if (!readyImage || !tools || (!cropBorders && !wantAnalysis)) return;
+    let live = true;
+    void tools.analyze(readyImage).then((a) => {
+      if (!live || !a) return;
+      setCrop({ key, crop: a.crop });
+      setNatural({ key, w: a.width, h: a.height });
+      onAnalysis?.(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [readyImage, tools, cropBorders, wantAnalysis, key, onAnalysis]);
+
+  // ARC-04: very large pages are shown as region-decoded slices.
+  const huge = size !== null && needsSlicing(size.w, size.h);
+  useEffect(() => {
+    if (!readyImage || !tools || !huge || readyImage.tiles) return;
+    let live = true;
+    void tools.slices(readyImage).then((list) => live && list && list.length > 0 && setSlices({ key, list }));
+    return () => {
+      live = false;
+    };
+  }, [readyImage, tools, huge, key]);
+
+  const sizeW = size?.w ?? 0;
+  const sizeH = size?.h ?? 0;
+  useEffect(() => {
+    if (sizeW && sizeH) onSize?.(sizeW, sizeH);
+  }, [sizeW, sizeH, onSize]);
 
   useEffect(() => {
     let live = true;
@@ -79,7 +142,10 @@ export function PageView({
   const img = current.image;
   const onLoad = (e: { nativeEvent: { source: { width: number; height: number } } }) => {
     const s = e.nativeEvent.source;
-    if (s.width && s.height) setRatio(s.height / s.width);
+    if (s.width && s.height) {
+      setRatio(s.height / s.width);
+      if (!size || size.w !== s.width || size.h !== s.height) setNatural({ key, w: s.width, h: s.height });
+    }
   };
   const onError = () => setState({ key, status: 'error', error: new SourceError('PARSE', 'Unsupported image format') });
 
@@ -107,6 +173,37 @@ export function PageView({
     );
   }
 
+  if (pageSlices) {
+    // Slices stacked at the page width; paged mode scrolls them.
+    const scale = width / pageSlices[0]!.width;
+    const column = (
+      <View testID={`page-slices-${pageNumber}`}>
+        {pageSlices.map((sl) => (
+          <Image key={sl.uri} source={{ uri: sl.uri }} style={{ width, height: sl.height * scale }} />
+        ))}
+      </View>
+    );
+    return webtoon ? (
+      <View accessibilityLabel={label}>{column}</View>
+    ) : (
+      <ScrollView style={{ width, height }} accessibilityLabel={label}>
+        {column}
+      </ScrollView>
+    );
+  }
+
+  const cropped = pageCrop !== NO_CROP && (pageCrop.left || pageCrop.top || pageCrop.right || pageCrop.bottom);
+  if (size && (half || cropped)) {
+    const l = croppedLayout(size.w, size.h, pageCrop, width, height, half, webtoon ? 'width' : 'contain');
+    return (
+      <View accessibilityLabel={label} style={{ width, height: webtoon ? l.frameH : height, alignItems: 'center', justifyContent: 'center' }}>
+        <View testID={`page-frame-${pageNumber}${half ? `-${half}` : ''}`} style={{ width: l.frameW, height: l.frameH, overflow: 'hidden' }}>
+          <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onError={onError} />
+        </View>
+      </View>
+    );
+  }
+
   if (webtoon) {
     return <Image testID={`page-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onError={onError} />;
   }
@@ -118,6 +215,18 @@ export function PageView({
     return (
       <ScrollView style={{ width, height }} accessibilityLabel={label}>
         <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onError={onError} />
+      </ScrollView>
+    );
+  }
+  // Fit height on a page wider than the screen: scroll sideways, starting at reader.zoomStart.
+  const wideW = ratio !== null ? height / ratio : 0;
+  if (scaleType === 'fit_height' && ratio !== null && wideW > width + 1) {
+    const overflow = wideW - width;
+    const side = zoomStart === 'auto' ? (rtl ? 'right' : 'left') : zoomStart;
+    const x = side === 'left' ? 0 : side === 'right' ? overflow : overflow / 2;
+    return (
+      <ScrollView testID={`page-wide-${pageNumber}`} horizontal style={{ width, height }} contentOffset={{ x, y: 0 }} accessibilityLabel={label}>
+        <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width: wideW, height }} onLoad={onLoad} onError={onError} />
       </ScrollView>
     );
   }
@@ -141,12 +250,35 @@ function PageError({
   onRetry,
   onOpenWebView,
   pageNumber,
+  half,
+  cropBorders = false,
+  wantAnalysis = false,
+  tools = null,
+  zoomStart = 'auto',
+  rtl = false,
+  knownSize,
+  onSize,
+  onAnalysis,
 }: {
   error: SourceError;
   sourceName: string;
   onRetry: () => void;
   onOpenWebView?: () => void;
   pageNumber: number;
+  /** Dual-page split: show one half of a spread. */
+  half?: Half;
+  cropBorders?: boolean;
+  /** Analyse even without crop (automatic background). */
+  wantAnalysis?: boolean;
+  tools?: PageTools | null;
+  /** reader.zoomStart for pages wider than the screen (fit height). */
+  zoomStart?: 'auto' | 'left' | 'right' | 'center';
+  rtl?: boolean;
+  /** Natural size already learned by another view of this page (split halves). */
+  knownSize?: { w: number; h: number } | undefined;
+  /** Natural size, once known (dual-page split). */
+  onSize?: (w: number, h: number) => void;
+  onAnalysis?: (a: { background: string }) => void;
 }) {
   const { t } = useTranslation();
   const d = describeError(t, error, sourceName);
