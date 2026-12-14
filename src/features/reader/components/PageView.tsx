@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, View, type ImageURISource } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, ScrollView, StyleSheet, View, type ImageURISource } from 'react-native';
 
 import { croppedLayout, NO_CROP, needsSlicing, type Crop, type Half } from '../../../domain/reader/display';
 import { tileRects } from '../../../domain/reader/layout';
@@ -282,7 +282,7 @@ export function PageView({
 
 const noSubscribe = () => () => {};
 
-/** Page number with a download bar and percentage once known, a spinner before. */
+/** Mihon-style loader: a spinner until progress is known, then a rotating arc that fills with it. */
 function PageLoading({ pageNumber, progress, testID }: { pageNumber: number; progress: number | null; testID?: string }) {
   const { t } = useTranslation();
   const pct = progress === null ? null : Math.round(progress * 100);
@@ -292,20 +292,49 @@ function PageLoading({ pageNumber, progress, testID }: { pageNumber: number; pro
       accessibilityRole="progressbar"
       accessibilityLabel={t('reader.pageLabel', { page: pageNumber })}
       accessibilityValue={pct === null ? undefined : { min: 0, max: 100, now: pct }}
-      style={{ alignItems: 'center', gap: spacing.md }}
+      style={{ alignItems: 'center', justifyContent: 'center', width: RING, height: RING }}
     >
-      <Text style={{ color: '#9A9A9A', fontSize: 28, fontWeight: '700' }}>{pageNumber}</Text>
-      {pct === null ? (
-        <ActivityIndicator color="#9A9A9A" />
-      ) : (
-        <View style={{ alignItems: 'center', gap: spacing.xs }}>
-          <View style={{ width: 140, height: 4, borderRadius: 2, backgroundColor: '#FFFFFF22', overflow: 'hidden' }}>
-            <View style={{ width: `${pct}%`, height: 4, backgroundColor: '#B4A8FF' }} />
-          </View>
-          <Text variant="caption" style={{ color: '#9A9A9A' }}>{`${pct}%`}</Text>
-        </View>
-      )}
+      {progress === null || progress <= 0 ? <ActivityIndicator color={ARC} size={RING} /> : <ProgressRing progress={Math.min(1, progress)} />}
     </View>
+  );
+}
+
+const RING = 44;
+const STROKE = 4;
+const ARC = '#B4A8FF';
+
+/** A determinate arc from 12 o'clock, drawn as two clipped half rings, spinning like Mihon's. */
+function ProgressRing({ progress }: { progress: number }) {
+  const [spin] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1400, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [spin]);
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const half = RING / 2;
+  const ring = { width: RING, height: RING, borderRadius: half, borderWidth: STROKE, borderColor: ARC } as const;
+  // Each half shows a half ring rotated in from the other side: right half covers 0-50%, left 50-100%.
+  const right = Math.min(progress, 0.5) * 360;
+  const left = Math.max(0, progress - 0.5) * 360;
+  return (
+    <Animated.View style={{ width: RING, height: RING, transform: [{ rotate }] }}>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: half, borderWidth: STROKE, borderColor: '#FFFFFF1F' }} />
+      <View style={{ position: 'absolute', left: half, width: half, height: RING, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', left: -half, width: RING, height: RING, transform: [{ rotate: `${right}deg` }] }}>
+          <View style={{ width: half, height: RING, overflow: 'hidden' }}>
+            <View style={ring} />
+          </View>
+        </View>
+      </View>
+      <View style={{ position: 'absolute', left: 0, width: half, height: RING, overflow: 'hidden' }}>
+        <View style={{ width: RING, height: RING, transform: [{ rotate: `${left}deg` }] }}>
+          <View style={{ position: 'absolute', left: half, width: half, height: RING, overflow: 'hidden' }}>
+            <View style={{ ...ring, marginLeft: -half }} />
+          </View>
+        </View>
+      </View>
+    </Animated.View>
   );
 }
 

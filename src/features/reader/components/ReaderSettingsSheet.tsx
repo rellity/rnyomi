@@ -1,15 +1,57 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { readerModes, type ReaderMode } from '../../../domain/settings/registry';
-import { ListRow, SectionHeader, Segmented, SwitchRow, Text } from '../../../ui/components';
-import { Sheet } from '../../../ui/components/media';
-import { spacing } from '../../../ui/theme/tokens';
+import { SwitchRow, Text, TextButton, type IconName } from '../../../ui/components';
+import { ChoiceChips, Sheet, SheetSection } from '../../../ui/components/media';
+import { useTheme } from '../../../ui/theme/ThemeContext';
+import { radius, spacing } from '../../../ui/theme/tokens';
 import { useSetting } from '../../shared/services';
 
 const FILTER_COLORS = { amber: '#FFA00040', blue: '#0050FF30', red: '#FF000040', green: '#00C85030' } as const;
 const BLENDS = ['default', 'multiply', 'screen', 'overlay', 'lighten', 'darken'] as const;
 const BRIGHTNESS = ['-75', '-50', '-25', '25', '50', '100'] as const;
+
+const MODE_ICONS: Record<ReaderMode, IconName> = {
+  paged_rtl: 'arrow-left-bold-box-outline',
+  paged_ltr: 'arrow-right-bold-box-outline',
+  paged_vertical: 'arrow-down-bold-box-outline',
+  webtoon: 'view-day-outline',
+  webtoon_gaps: 'view-agenda-outline',
+};
+
+/** Reading mode as a row of icon tiles; the chosen one is filled. */
+function ModeTiles({ mode, onMode }: { mode: ReaderMode; onMode: (m: ReaderMode) => void }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.sm, padding: spacing.md }}>
+      {readerModes.map((m) => {
+        const selected = m === mode;
+        return (
+          <Pressable
+            key={m}
+            testID={`mode-${m}`}
+            accessibilityRole="radio"
+            accessibilityState={{ selected, checked: selected }}
+            accessibilityLabel={t(`option.${m}`)}
+            onPress={() => onMode(m)}
+            style={[
+              styles.tile,
+              { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : 'transparent' },
+            ]}
+          >
+            <MaterialCommunityIcons name={MODE_ICONS[m]} size={24} color={selected ? colors.onPrimary : colors.textMuted} />
+            <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center', color: selected ? colors.onPrimary : colors.text, fontWeight: selected ? '600' : '400' }}>
+              {t(`option.${m}`)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /** Reader sheet: mode (saved per series, RDR-01) and live display settings (RDR-06). */
 export function ReaderSettingsSheet({
@@ -26,6 +68,7 @@ export function ReaderSettingsSheet({
   onMode: (m: ReaderMode | null) => void;
 }) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const [scale, setScale] = useSetting('reader.scaleType');
   const [zoomStart, setZoomStart] = useSetting('reader.zoomStart');
   const [bg, setBg] = useSetting('reader.background');
@@ -45,63 +88,137 @@ export function ReaderSettingsSheet({
   const [brightness, setBrightness] = useSetting('reader.brightness');
   const [filter, setFilter] = useSetting('reader.colorFilter');
   const filterColor = (Object.keys(FILTER_COLORS) as (keyof typeof FILTER_COLORS)[]).find((k) => FILTER_COLORS[k] === filter.rgba) ?? 'amber';
+  const webtoon = mode === 'webtoon' || mode === 'webtoon_gaps';
+  const divider = <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: spacing.lg }} />;
   return (
     <Sheet visible={visible} onClose={onClose} title={t('reader.settings')}>
-      <SectionHeader title={t('reader.mode')} />
-      {readerModes.map((m) => (
-        <ListRow
-          key={m}
-          testID={`mode-${m}`}
-          title={t(`option.${m}`)}
-          onPress={() => onMode(m)}
-          trailing={m === mode ? <Text accessibilityLabel="selected">✓</Text> : undefined}
+      <SheetSection title={t('reader.mode')}>
+        <ModeTiles mode={mode} onMode={onMode} />
+        {overridden ? (
+          <View style={{ alignItems: 'flex-end', paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
+            <TextButton testID="mode-reset" label={t('reader.resetMode')} onPress={() => onMode(null)} />
+          </View>
+        ) : null}
+      </SheetSection>
+
+      <SheetSection title={t('reader.display')}>
+        <ChoiceChips
+          testID="scale"
+          label={t('setting.reader.scaleType')}
+          value={scale}
+          onChange={setScale}
+          options={(['fit_screen', 'fit_width', 'fit_height', 'original', 'smart_fit'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
         />
-      ))}
-      {overridden ? <ListRow testID="mode-reset" title={t('reader.resetMode')} onPress={() => onMode(null)} /> : null}
-      <SectionHeader title={t('reader.display')} />
-      <View style={{ padding: spacing.md, gap: spacing.md }}>
-        <Text variant="caption">{t('setting.reader.scaleType')}</Text>
-        <Segmented value={scale} onChange={setScale} options={(['fit_screen', 'fit_width', 'fit_height', 'original', 'smart_fit'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))} />
-        <Text variant="caption">{t('setting.reader.zoomStart')}</Text>
-        <Segmented value={zoomStart} onChange={setZoomStart} options={(['auto', 'left', 'right', 'center'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))} />
-        <Text variant="caption">{t('setting.reader.background')}</Text>
-        <Segmented value={bg} onChange={setBg} options={(['black', 'gray', 'white', 'auto'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))} />
-        <Text variant="caption">{t('setting.reader.webtoonSidePadding')}</Text>
-        <Segmented value={String(padding) as '0'} onChange={(v) => setPadding(Number(v))} options={['0', '5', '10', '15', '20', '25'].map((v) => ({ value: v as '0', label: `${v}%` }))} />
-        <Text variant="caption">{t('setting.reader.orientation')}</Text>
-        <Segmented value={orientation} onChange={setOrientation} options={(['system', 'portrait', 'landscape', 'locked'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))} />
-      </View>
-      <SwitchRow testID="set-crop" title={t('setting.reader.cropBorders')} value={crop} onValueChange={setCrop} />
-      <SwitchRow testID="set-split" title={t('setting.reader.dualPageSplit')} value={split === 'auto'} onValueChange={(v) => setSplit(v ? 'auto' : 'off')} />
-      <SwitchRow title={t('setting.reader.showPageNumber')} value={showPage} onValueChange={setShowPage} />
-      <SwitchRow title={t('setting.reader.fullscreen')} value={fullscreen} onValueChange={setFullscreen} />
-      <SwitchRow title={t('setting.reader.keepScreenOn')} value={keepOn} onValueChange={setKeepOn} />
+        {divider}
+        <ChoiceChips
+          testID="zoom-start"
+          label={t('setting.reader.zoomStart')}
+          value={zoomStart}
+          onChange={setZoomStart}
+          options={(['auto', 'left', 'right', 'center'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
+        />
+        {divider}
+        <ChoiceChips
+          testID="background"
+          label={t('setting.reader.background')}
+          value={bg}
+          onChange={setBg}
+          options={(['black', 'gray', 'white', 'auto'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
+        />
+        {webtoon ? (
+          <>
+            {divider}
+            <ChoiceChips
+              testID="side-padding"
+              label={t('setting.reader.webtoonSidePadding')}
+              value={String(padding) as '0'}
+              onChange={(v) => setPadding(Number(v))}
+              options={['0', '5', '10', '15', '20', '25'].map((v) => ({ value: v as '0', label: `${v}%` }))}
+            />
+          </>
+        ) : null}
+        {divider}
+        <ChoiceChips
+          testID="orientation"
+          label={t('setting.reader.orientation')}
+          value={orientation}
+          onChange={setOrientation}
+          options={(['system', 'portrait', 'landscape', 'locked'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
+        />
+      </SheetSection>
 
-      <SectionHeader title={t('reader.filters')} />
-      <SwitchRow testID="set-grayscale" title={t('setting.reader.grayscale')} value={grayscale} onValueChange={setGrayscale} />
-      <SwitchRow testID="set-invert" title={t('setting.reader.invert')} value={invert} onValueChange={setInvert} />
-      <SwitchRow testID="set-brightness" title={t('setting.reader.brightness')} value={brightness.enabled} onValueChange={(v) => setBrightness({ ...brightness, enabled: v, value: brightness.value || -25 })} />
-      {brightness.enabled ? (
-        <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
-          <Text variant="caption">{t('reader.brightnessLevel')}</Text>
-          <Segmented value={String(brightness.value) as '-25'} onChange={(v) => setBrightness({ enabled: true, value: Number(v) })} options={BRIGHTNESS.map((v) => ({ value: v as '-25', label: v }))} />
-        </View>
-      ) : null}
-      <SwitchRow testID="set-filter" title={t('setting.reader.colorFilter')} value={filter.enabled} onValueChange={(v) => setFilter({ ...filter, enabled: v, rgba: filter.rgba === '#00000000' ? FILTER_COLORS.amber : filter.rgba })} />
-      {filter.enabled ? (
-        <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
-          <Text variant="caption">{t('reader.filterColor')}</Text>
-          <Segmented value={filterColor} onChange={(k) => setFilter({ ...filter, rgba: FILTER_COLORS[k] })} options={(Object.keys(FILTER_COLORS) as (keyof typeof FILTER_COLORS)[]).map((k) => ({ value: k, label: t(`reader.color.${k}`) }))} />
-          <Text variant="caption">{t('reader.filterBlend')}</Text>
-          <Segmented value={filter.blend} onChange={(b) => setFilter({ ...filter, blend: b })} options={BLENDS.map((b) => ({ value: b, label: t(`option.${b}`) }))} />
-        </View>
-      ) : null}
+      <SheetSection>
+        <SwitchRow testID="set-crop" title={t('setting.reader.cropBorders')} value={crop} onValueChange={setCrop} />
+        <SwitchRow testID="set-split" title={t('setting.reader.dualPageSplit')} value={split === 'auto'} onValueChange={(v) => setSplit(v ? 'auto' : 'off')} />
+        <SwitchRow title={t('setting.reader.showPageNumber')} value={showPage} onValueChange={setShowPage} />
+        <SwitchRow title={t('setting.reader.fullscreen')} value={fullscreen} onValueChange={setFullscreen} />
+        <SwitchRow title={t('setting.reader.keepScreenOn')} value={keepOn} onValueChange={setKeepOn} />
+      </SheetSection>
 
-      <SectionHeader title={t('reader.controls')} />
-      <SwitchRow testID="set-volume" title={t('setting.reader.volumeKeys')} value={volume} onValueChange={setVolume} />
-      {volume ? <SwitchRow title={t('setting.reader.volumeKeysInvert')} value={volumeInvert} onValueChange={setVolumeInvert} /> : null}
-      <SwitchRow title={t('setting.reader.skipRead')} value={skipRead} onValueChange={setSkipRead} />
-      <SwitchRow title={t('setting.reader.skipFiltered')} value={skipFiltered} onValueChange={setSkipFiltered} />
+      <SheetSection title={t('reader.filters')}>
+        <SwitchRow testID="set-grayscale" title={t('setting.reader.grayscale')} value={grayscale} onValueChange={setGrayscale} />
+        <SwitchRow testID="set-invert" title={t('setting.reader.invert')} value={invert} onValueChange={setInvert} />
+        <SwitchRow
+          testID="set-brightness"
+          title={t('setting.reader.brightness')}
+          value={brightness.enabled}
+          onValueChange={(v) => setBrightness({ ...brightness, enabled: v, value: brightness.value || -25 })}
+        />
+        {brightness.enabled ? (
+          <ChoiceChips
+            testID="brightness"
+            label={t('reader.brightnessLevel')}
+            value={String(brightness.value) as '-25'}
+            onChange={(v) => setBrightness({ enabled: true, value: Number(v) })}
+            options={BRIGHTNESS.map((v) => ({ value: v as '-25', label: Number(v) > 0 ? `+${v}` : v }))}
+          />
+        ) : null}
+        <SwitchRow
+          testID="set-filter"
+          title={t('setting.reader.colorFilter')}
+          value={filter.enabled}
+          onValueChange={(v) => setFilter({ ...filter, enabled: v, rgba: filter.rgba === '#00000000' ? FILTER_COLORS.amber : filter.rgba })}
+        />
+        {filter.enabled ? (
+          <>
+            <ChoiceChips
+              testID="filter-color"
+              label={t('reader.filterColor')}
+              value={filterColor}
+              onChange={(k) => setFilter({ ...filter, rgba: FILTER_COLORS[k] })}
+              options={(Object.keys(FILTER_COLORS) as (keyof typeof FILTER_COLORS)[]).map((k) => ({ value: k, label: t(`reader.color.${k}`) }))}
+            />
+            <ChoiceChips
+              testID="filter-blend"
+              label={t('reader.filterBlend')}
+              value={filter.blend}
+              onChange={(b) => setFilter({ ...filter, blend: b })}
+              options={BLENDS.map((b) => ({ value: b, label: t(`option.${b}`) }))}
+            />
+          </>
+        ) : null}
+      </SheetSection>
+
+      <SheetSection title={t('reader.controls')}>
+        <SwitchRow testID="set-volume" title={t('setting.reader.volumeKeys')} value={volume} onValueChange={setVolume} />
+        {volume ? <SwitchRow title={t('setting.reader.volumeKeysInvert')} value={volumeInvert} onValueChange={setVolumeInvert} /> : null}
+        <SwitchRow title={t('setting.reader.skipRead')} value={skipRead} onValueChange={setSkipRead} />
+        <SwitchRow title={t('setting.reader.skipFiltered')} value={skipFiltered} onValueChange={setSkipFiltered} />
+      </SheetSection>
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  tile: {
+    flex: 1,
+    minHeight: 76,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: 2,
+    paddingVertical: spacing.sm,
+  },
+});

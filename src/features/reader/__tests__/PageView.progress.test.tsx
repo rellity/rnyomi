@@ -26,15 +26,15 @@ function progressStore(start: number | null) {
 }
 
 describe('page load progress', () => {
-  it('shows the page number and a spinner until progress is known, then the percentage', async () => {
+  it('spins until progress is known, then reports it on a filling ring', async () => {
     const progress = progressStore(null);
     await render(<PageView page={page} load={() => new Promise(() => {})} progress={progress} width={400} height={800} webtoon={false} scaleType="fit_screen" sourceName="MangaDex" pageNumber={3} />);
     const loading = screen.getByTestId('page-loading-3');
-    expect(loading).toHaveTextContent('3');
-    expect(screen.queryByText('%', { exact: false })).toBeNull();
+    expect(loading.props.accessibilityLabel).toContain('3');
+    expect(loading.props.accessibilityValue).toBeUndefined();
     await act(async () => progress.set(0.42));
-    expect(screen.getByText('42%')).toBeTruthy();
+    expect(screen.getByTestId('page-loading-3').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 42 });
     await act(async () => progress.set(1));
-    expect(screen.getByText('100%')).toBeTruthy();
+    expect(screen.getByTestId('page-loading-3').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 100 });
   });
 });

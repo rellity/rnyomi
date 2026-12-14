@@ -1,7 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, AppState, FlatList, StatusBar, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, StatusBar, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import {
   autoBackground,
@@ -313,10 +313,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
 
   const body = () => {
     if (!size || !st.chapter) {
-      return st.load.status === 'error' ? null : <Text style={{ color: '#aaa', textAlign: 'center', marginTop: spacing.xl * 3 }}>{t('reader.loading')}</Text>;
+      return st.load.status === 'error' ? null : <ChapterLoading label={t('reader.loading')} />;
     }
     if (st.load.status === 'loading' || st.load.status === 'idle') {
-      return <Text testID="reader-loading" style={{ color: '#aaa', textAlign: 'center', marginTop: spacing.xl * 3 }}>{t('reader.loading')}</Text>;
+      return <ChapterLoading testID="reader-loading" label={t('reader.loading')} />;
     }
     if (st.load.status === 'error') return null;
     const pad = webtoon ? Math.round((size.width * sidePadding) / 100) : 0;
@@ -464,6 +464,18 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         overridden={st.series?.readerMode != null}
         onMode={(m) => rc.setMode(m)}
       />
+    </View>
+  );
+}
+
+/** Centred spinner and caption while a chapter's page list loads. */
+function ChapterLoading({ label, testID }: { label: string; testID?: string }) {
+  return (
+    <View testID={testID} accessibilityRole="progressbar" accessibilityLabel={label} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg }}>
+      <ActivityIndicator color="#B4A8FF" size={44} />
+      <Text variant="caption" style={{ color: '#9A9A9A' }}>
+        {label}
+      </Text>
     </View>
   );
 }

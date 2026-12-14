@@ -5,7 +5,7 @@ import { Image, type ImageURISource, Modal, Pressable, ScrollView, StyleSheet, T
 
 import { useTheme } from '../theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../theme/tokens';
-import { Text } from './index';
+import { IconButton, Text } from './index';
 
 export function CoverCard({
   title,
@@ -182,14 +182,86 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   const { colors } = useTheme();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: '#0008' }} onPress={onClose} />
-      <View style={{ maxHeight: '75%', backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg }}>
-        <Text variant="heading" style={{ padding: spacing.lg }}>
-          {title}
-        </Text>
+      <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: '#0009' }} onPress={onClose} />
+      <View style={{ maxHeight: '80%', backgroundColor: colors.surface, borderTopLeftRadius: radius.lg + 8, borderTopRightRadius: radius.lg + 8 }}>
+        <View style={{ alignItems: 'center', paddingTop: spacing.sm }}>
+          <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingStart: spacing.lg, paddingEnd: spacing.xs }}>
+          <Text variant="heading" style={{ flex: 1, paddingVertical: spacing.md }}>
+            {title}
+          </Text>
+          <IconButton icon="close" label="Close" onPress={onClose} />
+        </View>
         <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl }}>{children}</ScrollView>
       </View>
     </Modal>
+  );
+}
+
+/** A titled, rounded group inside a sheet: a section caption above a raised card. */
+export function SheetSection({ title, children }: { title?: string; children: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+      {title ? (
+        <RNText style={[typography.caption, { color: colors.primary, fontWeight: '600', paddingBottom: spacing.sm, paddingStart: spacing.xs }]}>{title}</RNText>
+      ) : null}
+      <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, overflow: 'hidden' }}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * One-of-several choice as wrapping pills, so long labels never squeeze or break mid-word.
+ * The chosen pill is filled and ticked.
+ */
+export function ChoiceChips<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  testID,
+}: {
+  label?: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+  testID?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel={label} style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm }}>
+      {label ? <RNText style={[typography.body, { color: colors.text }]}>{label}</RNText> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {options.map((o) => {
+          const selected = o.value === value;
+          return (
+            <Pressable
+              key={o.value}
+              testID={testID ? `${testID}-${o.value}` : undefined}
+              accessibilityRole="radio"
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => onChange(o.value)}
+              style={{
+                minHeight: 36,
+                paddingHorizontal: spacing.md,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                borderColor: selected ? colors.primary : colors.border,
+                backgroundColor: selected ? colors.primary : 'transparent',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.xs,
+              }}
+            >
+              {selected ? <MaterialCommunityIcons name="check" size={16} color={colors.onPrimary} /> : null}
+              <RNText style={[typography.body, { color: selected ? colors.onPrimary : colors.text, fontWeight: selected ? '600' : '400' }]}>{o.label}</RNText>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
