@@ -4,9 +4,10 @@ import { Alert, FlatList, RefreshControl, useWindowDimensions, View } from 'reac
 
 import type { LibraryItem } from '../../../domain/library/types';
 import { EmptyState, ListRow, Screen, TextButton } from '../../../ui/components';
-import { CoverCard, ProgressBar, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
+import { ProgressBar, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
+import { SourceCoverCard } from '../../shared/covers';
 import type { TabScreenProps } from '../../shared/navigation';
 import { useResumeChapter } from '../../shared/resume';
 import { useServices, useSetting, useStoreVersion } from '../../shared/services';
@@ -192,7 +193,8 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
               );
             }
             return (
-              <CoverCard
+              <SourceCoverCard
+                sourceId={item.sourceId}
                 testID={`lib-item-${item.id}`}
                 width={cell}
                 title={mode === 'cover' ? '' : item.title}

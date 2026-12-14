@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { nextUnread } from '../../../domain/downloads/automation';
 import type { DownloadRow } from '../../../domain/downloads/types';
@@ -10,6 +10,7 @@ import { Button, ErrorRow, Screen, Text, TextButton } from '../../../ui/componen
 import { Chip, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
+import { SourceCoverImage } from '../../shared/covers';
 import { describeError } from '../../shared/errors';
 import { ErrorState } from '../../shared/ErrorState';
 import type { RootScreenProps } from '../../shared/navigation';
@@ -163,7 +164,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
     <View>
       <View style={{ flexDirection: 'row', padding: spacing.lg, gap: spacing.lg }}>
         <View style={{ width: 110, height: 160, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-          {series.coverUrl ? <Image source={{ uri: series.coverUrl }} style={{ width: 110, height: 160 }} /> : null}
+          {series.coverUrl ? <SourceCoverImage sourceId={series.sourceId} url={series.coverUrl} style={{ width: 110, height: 160 }} /> : null}
         </View>
         <View style={{ flex: 1, gap: spacing.xs }}>
           <Text variant="title" selectable>

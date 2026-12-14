@@ -1,7 +1,7 @@
 /** Cover grid cell, chips, search bar, bottom sheet, snackbar and banner. */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
+import { Image, type ImageURISource, Modal, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
 
 import { useTheme } from '../theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../theme/tokens';
@@ -10,6 +10,7 @@ import { Text } from './index';
 export function CoverCard({
   title,
   coverUrl,
+  image,
   badges,
   dimmed,
   selected,
@@ -21,6 +22,8 @@ export function CoverCard({
 }: {
   title: string;
   coverUrl: string | null;
+  /** The image to load in place of `coverUrl` (e.g. with the source's headers); null while it is resolved. */
+  image?: ImageURISource | null;
   badges?: { label: string; tone?: 'primary' | 'accent' | 'muted' }[];
   dimmed?: boolean;
   selected?: boolean;
@@ -34,6 +37,7 @@ export function CoverCard({
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
   const height = Math.round(width * 1.45);
+  const src = image !== undefined ? image : coverUrl ? { uri: coverUrl } : null;
   return (
     <Pressable
       testID={testID}
@@ -45,8 +49,8 @@ export function CoverCard({
       style={{ width, padding: spacing.xs, opacity: dimmed ? 0.6 : 1 }}
     >
       <View style={{ width: width - spacing.xs * 2, height, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-        {coverUrl && !failed ? (
-          <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setFailed(true)} />
+        {src && !failed ? (
+          <Image source={src} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setFailed(true)} />
         ) : (
           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
             <MaterialCommunityIcons name="book-open-blank-variant" size={32} color={colors.textMuted} />

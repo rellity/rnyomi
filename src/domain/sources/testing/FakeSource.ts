@@ -4,6 +4,7 @@ import type { SourceEntry, SourceGateway } from '../SourceGateway';
 import type {
   ChapterInfo,
   Filter,
+  HttpRequestSpec,
   MangaDetails,
   MangaRef,
   PagedResult,
@@ -89,7 +90,7 @@ export class FakeSource implements Source {
   async resolvePage(p: PageInfo) {
     return { imageUrl: p.imageUrl! };
   }
-  async getImageRequest(p: { imageUrl: string }) {
+  async getImageRequest(p: { imageUrl: string }): Promise<HttpRequestSpec> {
     return { url: p.imageUrl };
   }
   async resolveUrl(url: string) {

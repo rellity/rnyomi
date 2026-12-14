@@ -154,6 +154,7 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
         <EmptyState title={t('catalogue.noResults')} />
       ) : (
         <MangaGrid
+          sourceId={sourceId}
           items={state.items}
           inLibrary={owned}
           onPress={open}

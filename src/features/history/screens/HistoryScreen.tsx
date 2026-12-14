@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Image, Pressable, SectionList, View } from 'react-native';
+import { Alert, Pressable, SectionList, View } from 'react-native';
 
 import { formatNumber } from '../../../domain/library/chapters';
 import type { HistoryEntry } from '../../../domain/library/types';
@@ -9,6 +9,7 @@ import { Button, EmptyState, ListRow, Screen, SectionHeader, SwitchRow, Tag, Tex
 import { SearchBar, Sheet, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
+import { SourceCoverImage } from '../../shared/covers';
 import type { TabScreenProps } from '../../shared/navigation';
 import { useResumeChapter } from '../../shared/resume';
 import { formatDuration } from '../../shared/formatDuration';
@@ -140,7 +141,7 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
             return (
               <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border }}>
                 {item.coverUrl ? (
-                  <Image source={{ uri: item.coverUrl }} style={{ width: 40, height: 56, borderRadius: radius.sm, backgroundColor: colors.surfaceRaised }} />
+                  <SourceCoverImage sourceId={item.sourceId} url={item.coverUrl} style={{ width: 40, height: 56, borderRadius: radius.sm, backgroundColor: colors.surfaceRaised }} />
                 ) : (
                   <View style={{ width: 40, height: 56, borderRadius: radius.sm, backgroundColor: colors.surfaceRaised }} />
                 )}

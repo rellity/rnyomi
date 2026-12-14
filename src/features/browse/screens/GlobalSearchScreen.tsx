@@ -5,9 +5,10 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-
 import { runGlobalSearch, type SourceSearchState } from '../../../domain/sources/globalSearch';
 import { deviceLocale } from '../../../i18n';
 import { EmptyState, Screen, Text, TextButton } from '../../../ui/components';
-import { Chip, ChipRow, CoverCard, SearchBar } from '../../../ui/components/media';
+import { Chip, ChipRow, SearchBar } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
+import { SourceCoverCard } from '../../shared/covers';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useServices, useStoreVersion } from '../../shared/services';
 import { useVisibleSources } from '../useSources';
@@ -98,8 +99,9 @@ export function GlobalSearchScreen({ route, navigation }: RootScreenProps<'Globa
                     {st.items.map((m) => {
                       const inLib = owned.get(s.id)?.has(m.url) ?? false;
                       return (
-                        <CoverCard
+                        <SourceCoverCard
                           key={m.url}
+                          sourceId={s.id}
                           width={120}
                           title={m.title}
                           coverUrl={m.coverUrl ?? null}

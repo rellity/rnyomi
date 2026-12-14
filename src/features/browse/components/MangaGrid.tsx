@@ -3,13 +3,14 @@ import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-na
 
 import type { MangaRef } from '../../../domain/sources/types';
 import { ErrorRow } from '../../../ui/components';
-import { CoverCard } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
+import { SourceCoverCard } from '../../shared/covers';
 import { describeError } from '../../shared/errors';
 
 /** Catalogue grid with infinite scroll and an in-library badge (BRW-03/04). */
 export function MangaGrid({
+  sourceId,
   items,
   inLibrary,
   onPress,
@@ -20,6 +21,7 @@ export function MangaGrid({
   onRetryPage,
   header,
 }: {
+  sourceId: string;
   items: MangaRef[];
   inLibrary: Set<string>;
   onPress: (m: MangaRef) => void;
@@ -49,7 +51,8 @@ export function MangaGrid({
       renderItem={({ item }) => {
         const owned = inLibrary.has(item.url);
         return (
-          <CoverCard
+          <SourceCoverCard
+            sourceId={sourceId}
             testID={`manga-${item.url}`}
             width={cell}
             title={item.title}
