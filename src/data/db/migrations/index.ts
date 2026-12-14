@@ -4,6 +4,7 @@ import mangaLastOpened from './0003_manga_last_opened';
 import mangaCoverLocal from './0004_manga_cover_local';
 import readTime from './0005_read_time';
 import defaultPluginRepo from './0006_default_plugin_repo';
+import mangaStitch from './0007_manga_stitch';
 
 export interface Migration {
   /** Schema version this migration produces. Must be contiguous from 1. */
@@ -24,4 +25,5 @@ export const migrations: readonly Migration[] = [
   { version: 4, name: 'manga_cover_local', sql: mangaCoverLocal },
   { version: 5, name: 'read_time', sql: readTime },
   { version: 6, name: 'default_plugin_repo', sql: defaultPluginRepo },
+  { version: 7, name: 'manga_stitch', sql: mangaStitch },
 ];

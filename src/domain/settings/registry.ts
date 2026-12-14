@@ -222,7 +222,7 @@ export const settingsRegistry = {
   'details.swipeLeft': oneOf('details', ['read', 'bookmark', 'download', 'none'], 'bookmark'),
 
   // Reader
-  'reader.defaultMode': oneOf('reader', readerModes, 'paged_rtl'),
+  'reader.defaultMode': oneOf('reader', readerModes, 'paged_ltr'),
   'reader.fullscreen': bool('reader', true),
   'reader.cutoutMode': oneOf('reader', ['fill', 'avoid'], 'avoid'),
   'reader.showPageNumber': bool('reader', true),
@@ -239,10 +239,6 @@ export const settingsRegistry = {
   'reader.keepScreenOn': bool('reader', true),
   'reader.orientation': oneOf('reader', ['system', 'portrait', 'landscape', 'locked'], 'system'),
   'reader.dualPageSplit': oneOf('reader', ['off', 'auto'], 'off'),
-  /** RDR-21: show every N pages joined as one (sources that slice pages); 0 = off. */
-  'reader.stitchPages': intRange('reader', 0, 50, 0),
-  /** RDR-21: leading pages shown on their own before stitching starts. */
-  'reader.stitchOffset': intRange('reader', 0, 50, 0),
   'reader.brightness': json('reader', { enabled: false, value: 0 }, isBrightness),
   'reader.colorFilter': json(
     'reader',

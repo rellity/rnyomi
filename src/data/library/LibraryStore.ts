@@ -42,6 +42,8 @@ interface MangaRow {
   chapterFilter: string | null;
   readerMode: string | null;
   readDurationMs: number;
+  stitchPages: number;
+  stitchOffset: number;
 }
 
 interface ChapterRow {
@@ -92,6 +94,8 @@ const toSeries = (r: MangaRow): Series => ({
   chapterFilter: parseJson<ChapterFilter | null>(r.chapterFilter, null),
   readerMode: r.readerMode,
   readDurationMs: r.readDurationMs,
+  stitchPages: r.stitchPages,
+  stitchOffset: r.stitchOffset,
 });
 
 const toChapter = (r: ChapterRow): Chapter => ({
@@ -209,7 +213,7 @@ export class LibraryStore implements LibraryRepository {
   private seriesWhere(where: string, args: SqlParam[]): Series | null {
     const r = this.db.get<MangaRow>(
       `SELECT id, sourceId, url, title, author, artist, description, genres, status, coverUrl, inLibrary, dateAdded,
-         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter, readerMode, readDurationMs FROM manga WHERE ${where}`,
+         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter, readerMode, readDurationMs, stitchPages, stitchOffset FROM manga WHERE ${where}`,
       args,
     );
     return r ? toSeries(r) : null;
@@ -378,6 +382,12 @@ export class LibraryStore implements LibraryRepository {
 
   setReaderMode(mangaId: number, mode: string | null): void {
     this.db.run('UPDATE manga SET readerMode = ? WHERE id = ?', [mode, mangaId]);
+    this.changed();
+  }
+
+  setStitch(mangaId: number, stitch: { pages: number; offset: number }): void {
+    const clamp = (n: number) => Math.max(0, Math.min(50, Math.round(n) || 0));
+    this.db.run('UPDATE manga SET stitchPages = ?, stitchOffset = ? WHERE id = ?', [clamp(stitch.pages), clamp(stitch.offset), mangaId]);
     this.changed();
   }
 

@@ -54,8 +54,6 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [zonesVisible, setZonesVisible] = useState(showZones);
   const insets = useSafeAreaInsets();
   const [showPageNumber] = useSetting('reader.showPageNumber');
-  const [stitchSetting] = useSetting('reader.stitchPages');
-  const [stitchOffset] = useSetting('reader.stitchOffset');
   const [background] = useSetting('reader.background');
   const [scaleType] = useSetting('reader.scaleType');
   const [fullscreen] = useSetting('reader.fullscreen');
@@ -128,7 +126,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const webtoon = isWebtoon(mode);
   const horizontal = mode === 'paged_ltr' || mode === 'paged_rtl';
   const rtl = mode === 'paged_rtl';
-  const stitch = stitchSetting >= 2 ? stitchSetting : 0; // RDR-21
+  // RDR-21: per series.
+  const stitchSetting = st.series?.stitchPages ?? 0;
+  const stitchOffset = st.series?.stitchOffset ?? 0;
+  const stitch = stitchSetting >= 2 ? stitchSetting : 0;
   const split = dualSplit === 'auto' && !webtoon && !stitch;
   const pageSizes = sizes.gen === st.generation ? sizes.map : null;
   const items = useMemo<Item[]>(() => {
@@ -537,6 +538,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         mode={mode}
         overridden={st.series?.readerMode != null}
         onMode={(m) => rc.setMode(m)}
+        stitch={{ pages: stitchSetting, offset: stitchOffset }}
+        onStitch={(v) => rc.setStitch(v)}
       />
     </View>
   );

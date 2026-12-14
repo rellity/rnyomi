@@ -12,7 +12,7 @@ jest.mock('@react-navigation/native', () => ({
 
 const url = (n: number) => `https://fake.test/c1/${n}.png`;
 
-async function reader(over: Record<string, unknown> = {}, before?: (h: ReturnType<typeof makeServices>) => void) {
+async function reader(over: Record<string, unknown> = {}, before?: (h: ReturnType<typeof makeServices>, mangaId: number) => void) {
   const h = makeServices();
   const src = h.addSource('fake', { id: 'fake', name: 'Fake' });
   src.series = [{ ref: { url: '/s', title: 'Series' }, chapters: [2, 1].map((n) => ({ url: `/c${n}`, name: `Chapter ${n}`, number: n })) }];
@@ -22,7 +22,7 @@ async function reader(over: Record<string, unknown> = {}, before?: (h: ReturnTyp
   h.settings.set('reader.defaultMode', 'paged_ltr');
   h.settings.set('reader.showTapZonesOnOpen', false);
   for (const [k, v] of Object.entries(over)) h.settings.set(k as never, v as never);
-  before?.(h);
+  before?.(h, id);
   const view = await renderScreen(h, ReaderScreen, 'Reader', { mangaId: id, chapterId: chapters[0]!.id });
   await act(() => fireEvent(screen.getByTestId('reader'), 'layout', { nativeEvent: { layout: { width: 300, height: 600 } } }));
   await act(flush);
@@ -56,7 +56,7 @@ describe('@req RDR-05 zoom: pan while zoomed, page change only past the edge', (
 
 describe('@req RDR-21 stitch pages', () => {
   it('joins every N pages into one page, numbered and counted as one', async () => {
-    const { h, view } = await reader({ 'reader.stitchPages': 2 });
+    const { h, view } = await reader({}, (h, id) => h.library.setStitch(id, { pages: 2, offset: 0 }));
     expect(pageNumber()).toBe('1 / 3'); // 5 pages: 1–2, 3–4, 5
     const first = screen.getByTestId('page-stitch-1');
     expect(screen.getByTestId('page-image-1').props.source).toMatchObject({ uri: url(0) });
@@ -71,7 +71,7 @@ describe('@req RDR-21 stitch pages', () => {
   });
 
   it('an offset leaves the first pages alone, then stitches the rest', async () => {
-    await reader({ 'reader.stitchPages': 2, 'reader.stitchOffset': 1 });
+    await reader({}, (h, id) => h.library.setStitch(id, { pages: 2, offset: 1 }));
     expect(pageNumber()).toBe('1 / 3'); // 5 pages: 1, 2–3, 4–5
     expect(screen.getByTestId('page-image-1')).toBeTruthy();
     expect(screen.queryByTestId('page-stitch-1')).toBeNull();
@@ -80,21 +80,21 @@ describe('@req RDR-21 stitch pages', () => {
     expect(screen.getByTestId('page-stitch-2')).toContainElement(screen.getByTestId('page-image-3'));
   });
 
-  it('the reader sheet steps it from off to 2 and back', async () => {
+  it('the reader sheet saves it for the series, from off to 2 and back', async () => {
     const { h } = await reader();
     await tapAt('page-zoom-1', 150, 300);
     await act(async () => fireEvent.press(screen.getByTestId('reader-settings')));
     expect(screen.getByTestId('stitch-value').props.children).toBe('Off');
     await act(async () => fireEvent.press(screen.getByTestId('stitch-inc')));
-    expect(h.settings.get('reader.stitchPages')).toBe(2);
+    expect(h.library.getSeries(1)!.stitchPages).toBe(2);
     await act(async () => fireEvent.press(screen.getByTestId('stitch-inc')));
     expect(screen.getByTestId('stitch-value').props.children).toBe('3');
     expect(screen.getByTestId('stitch-offset-value').props.children).toBe('0');
     await act(async () => fireEvent.press(screen.getByTestId('stitch-offset-inc')));
-    expect(h.settings.get('reader.stitchOffset')).toBe(1);
+    expect(h.library.getSeries(1)!.stitchOffset).toBe(1);
     await act(async () => fireEvent.press(screen.getByTestId('stitch-dec')));
     await act(async () => fireEvent.press(screen.getByTestId('stitch-dec')));
-    expect(h.settings.get('reader.stitchPages')).toBe(0);
+    expect(h.library.getSeries(1)!.stitchPages).toBe(0);
     expect(screen.queryByTestId('stitch-offset')).toBeNull(); // only while stitching
   });
 });

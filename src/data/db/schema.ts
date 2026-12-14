@@ -69,6 +69,9 @@ export const manga = sqliteTable('manga', {
   coverLocal: text('coverLocal'),
   /** HIS-05 lifetime reading time in this series. */
   readDurationMs: integer('readDurationMs').notNull().default(0),
+  /** RDR-21: pages joined into one shown page (0 = off), after stitchOffset single pages. */
+  stitchPages: integer('stitchPages').notNull().default(0),
+  stitchOffset: integer('stitchOffset').notNull().default(0),
 });
 
 export const chapter = sqliteTable('chapter', {

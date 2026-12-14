@@ -60,7 +60,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 ### Reader
 | Key | Type | Default | Ref |
 |---|---|---|---|
-| `reader.defaultMode` | mode id | `paged_rtl` | RDR-01 |
+| `reader.defaultMode` | mode id | `paged_ltr` | RDR-01 |
 | `reader.fullscreen` | bool | true | |
 | `reader.cutoutMode` | `fill` \| `avoid` | `avoid` | |
 | `reader.showPageNumber` | bool | true | |
@@ -76,8 +76,6 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `reader.keepScreenOn` | bool | true | |
 | `reader.orientation` | `system`\|`portrait`\|`landscape`\|`locked` | `system` | |
 | `reader.dualPageSplit` | `off` \| `auto` | `off` | |
-| `reader.stitchPages` | int 0–50 | 0 (off) | RDR-21 |
-| `reader.stitchOffset` | int 0–50 | 0 | RDR-21 |
 | `reader.brightness` | `{enabled, value: -75..100}` | `{false,0}` | |
 | `reader.colorFilter` | `{enabled, rgba, blend}` | disabled | |
 | `reader.grayscale` / `reader.invert` | bool | false | |

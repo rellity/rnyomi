@@ -43,7 +43,7 @@ describe('@req SET-02 live settings', () => {
         <Probe />
       </ServicesProvider>,
     );
-    expect(screen.getByTestId('probe')).toHaveTextContent('paged_rtl');
+    expect(screen.getByTestId('probe')).toHaveTextContent('paged_ltr');
     await act(async () => store.set('reader.defaultMode', 'webtoon'));
     expect(screen.getByTestId('probe')).toHaveTextContent('webtoon');
   });

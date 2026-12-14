@@ -105,8 +105,6 @@
   "setting.reader.keepScreenOn": "Keep screen on",
   "setting.reader.orientation": "Orientation",
   "setting.reader.dualPageSplit": "Split double pages",
-  "setting.reader.stitchPages": "Stitch pages (0 = off)",
-  "setting.reader.stitchOffset": "Stitch offset (pages left on their own at the start)",
   "setting.reader.brightness": "Custom brightness",
   "setting.reader.colorFilter": "Colour filter",
   "setting.reader.grayscale": "Grayscale",

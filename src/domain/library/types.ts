@@ -23,6 +23,10 @@ export interface Series {
   readerMode: string | null;
   /** HIS-05: total foreground reading time in this series. */
   readDurationMs: number;
+  /** RDR-21: pages joined into one shown page (0 = off). */
+  stitchPages: number;
+  /** RDR-21: leading pages shown on their own before stitching starts. */
+  stitchOffset: number;
 }
 
 export interface Chapter {
@@ -147,6 +151,8 @@ export interface LibraryRepository {
   listSeries(sourceId: string): { id: number; title: string }[];
   /** RDR-01: null resets to the default mode. */
   setReaderMode(mangaId: number, mode: string | null): void;
+  /** RDR-21: page stitching for this series. */
+  setStitch(mangaId: number, stitch: { pages: number; offset: number }): void;
   saveProgress(chapterId: number, p: ProgressUpdate): void;
   /** RDR-13: upsert the history row with lastReadAt = at. */
   touchHistory(chapterId: number, at: number): void;

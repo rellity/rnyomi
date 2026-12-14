@@ -103,11 +103,13 @@ function Stepper({
   );
 }
 
-/** RDR-21: stitch every N pages into one (0 or 1 is off), after an offset of single pages. */
-function StitchSettings() {
+/** RDR-21: stitch every N pages into one (0 or 1 is off), after an offset of single pages; saved per series. */
+function StitchSettings({ value, onChange }: { value: { pages: number; offset: number }; onChange: (v: { pages: number; offset: number }) => void }) {
   const { t } = useTranslation();
-  const [stitch, setStitch] = useSetting('reader.stitchPages');
-  const [offset, setOffset] = useSetting('reader.stitchOffset');
+  const stitch = value.pages;
+  const offset = value.offset;
+  const setStitch = (pages: number) => onChange({ pages, offset });
+  const setOffset = (o: number) => onChange({ pages: stitch, offset: o });
   const on = stitch >= 2;
   return (
     <>
@@ -152,12 +154,17 @@ export function ReaderSettingsSheet({
   mode,
   overridden,
   onMode,
+  stitch,
+  onStitch,
 }: {
   visible: boolean;
   onClose: () => void;
   mode: ReaderMode;
   overridden: boolean;
   onMode: (m: ReaderMode | null) => void;
+  /** RDR-21: this series' page stitching. */
+  stitch: { pages: number; offset: number };
+  onStitch: (v: { pages: number; offset: number }) => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -238,7 +245,7 @@ export function ReaderSettingsSheet({
           options={(['system', 'portrait', 'landscape', 'locked'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
         />
         {divider}
-        <StitchSettings />
+        <StitchSettings value={stitch} onChange={onStitch} />
       </SheetSection>
 
       <SheetSection>

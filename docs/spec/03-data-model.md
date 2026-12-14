@@ -74,6 +74,8 @@ One plugin may expose several sources (for example one per language).
 | detailsFetchedAt | INTEGER NOT NULL DEFAULT 0 | 0 means only the catalogue-level fields are known |
 | lastRefreshedAt | INTEGER NOT NULL DEFAULT 0 | Last successful chapter refresh |
 | readerMode | TEXT NULL | Per-series override (see reader) |
+| stitchPages | INTEGER NOT NULL DEFAULT 0 | RDR-21 pages joined into one shown page; 0 = off |
+| stitchOffset | INTEGER NOT NULL DEFAULT 0 | RDR-21 leading pages left on their own |
 | chapterSort | TEXT NULL | JSON `{by, desc}`. NULL means the global default |
 | chapterFilter | TEXT NULL | JSON `{unread?, downloaded?, bookmarked?}` |
 | notes | TEXT NULL | Reserved |

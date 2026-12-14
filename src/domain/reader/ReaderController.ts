@@ -293,6 +293,15 @@ export class ReaderController {
     this.set({ mode: mode ?? this.o.settings.defaultMode(), series: { ...s, readerMode: mode }, initialPage: this.state.page });
   }
 
+  /** RDR-21: save this series' page stitching; the view regroups at the current page. */
+  setStitch(stitch: { pages: number; offset: number }): void {
+    const s = this.state.series;
+    if (!s) return;
+    this.o.library.setStitch(s.id, stitch);
+    const saved = this.o.library.getSeries(s.id);
+    this.set({ series: { ...s, stitchPages: saved?.stitchPages ?? stitch.pages, stitchOffset: saved?.stitchOffset ?? stitch.offset } });
+  }
+
   setBookmark(bookmark: boolean): void {
     const c = this.state.chapter;
     if (!c) return;
