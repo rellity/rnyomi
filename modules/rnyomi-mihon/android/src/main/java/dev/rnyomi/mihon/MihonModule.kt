@@ -86,8 +86,12 @@ class MihonModule : Module() {
     AsyncFunction("details") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.details(id, manga) } }
     AsyncFunction("chapters") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.chapters(id, manga) } }
     AsyncFunction("pages") Coroutine { id: String, chapter: Map<String, Any?> -> io { SourceBridge.pages(id, chapter) } }
-    AsyncFunction("image") Coroutine { id: String, pageUrl: String, imageUrl: String? ->
-      io { SourceBridge.image(context, id, pageUrl, imageUrl) }
+    AsyncFunction("image") Coroutine { id: String, pageUrl: String, imageUrl: String?, index: Int ->
+      io { SourceBridge.image(context, id, pageUrl, imageUrl, index) }
+    }
+
+    AsyncFunction("cover") Coroutine { id: String, url: String ->
+      io { SourceBridge.cover(context, id, url) }
     }
     AsyncFunction("webUrl") Coroutine { id: String, mangaUrl: String -> io { SourceBridge.webUrl(id, mangaUrl) } }
   }

@@ -230,12 +230,12 @@ export class MihonSource implements Source {
 
   async resolvePage(page: PageInfo, opts?: CallOptions): Promise<ResolvedPage> {
     const [url, imageUrl] = page.pageUrl ? unpackPage(page.pageUrl) : ['', page.imageUrl ?? null];
-    return { imageUrl: await this.call(() => this.native.image(this.nativeId, url, imageUrl), opts) };
+    return { imageUrl: await this.call(() => this.native.image(this.nativeId, url, imageUrl, page.index), opts) };
   }
 
   async getImageRequest(page: ResolvedPage, opts?: CallOptions): Promise<HttpRequestSpec> {
     if (page.imageUrl.startsWith('file://')) return { url: page.imageUrl };
-    return { url: await this.call(() => this.native.image(this.nativeId, '', page.imageUrl), opts) };
+    return { url: await this.call(() => this.native.cover(this.nativeId, page.imageUrl), opts) };
   }
 
   async resolveUrl(): Promise<UrlMatch | null> {

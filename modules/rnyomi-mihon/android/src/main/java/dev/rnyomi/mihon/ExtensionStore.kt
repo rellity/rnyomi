@@ -125,6 +125,12 @@ object ExtensionStore {
     return loaded.values to failed.values
   }
 
+  /** Tests: serve sources loaded outside the package manager (see ExtensionSmokeTest). */
+  internal fun registerForTests(list: List<Source>) {
+    scanned = true
+    list.forEach { sources[it.id] = it }
+  }
+
   fun source(id: Long): Source {
     scan()
     return sources[id] ?: throw MihonException("SOURCE_MISSING", "source $id is not installed")

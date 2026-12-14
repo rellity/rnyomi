@@ -60,23 +60,26 @@ describe('@req MHN-03 Mihon source calls', () => {
 });
 
 describe('@req MHN-05 images through the native client', () => {
+  // lib 1.6 extensions (MangaDex) read Page.index and throw on a page made without one,
+  // so every native page image call carries the page's index.
   it('resolves pages to cached files and requests them as file URIs', async () => {
     const { native, source } = setup();
     const pages = await source.getPages({ url: '/c/1' });
     expect(pages.map((p) => p.index)).toEqual([0, 1]);
     expect(pages.every((p) => p.imageUrl === undefined)).toBe(true);
     const r0 = await source.resolvePage(pages[0]!);
-    expect(native.calls.at(-1)).toEqual({ fn: 'image', args: ['9124545289113350724', '/p/1', 'https://i.test/1.jpg'] });
+    expect(native.calls.at(-1)).toEqual({ fn: 'image', args: ['9124545289113350724', '/p/1', 'https://i.test/1.jpg', 0] });
     expect(r0.imageUrl.startsWith('file:///')).toBe(true);
     await source.resolvePage(pages[1]!);
-    expect(native.calls.at(-1)!.args).toEqual(['9124545289113350724', '/p/2', null]);
+    expect(native.calls.at(-1)!.args).toEqual(['9124545289113350724', '/p/2', null, 1]);
     expect(await source.getImageRequest(r0)).toEqual({ url: r0.imageUrl });
   });
 
   it('fetches covers natively too', async () => {
     const { native, source } = setup();
     const req = await source.getImageRequest({ imageUrl: 'https://c.test/1.jpg' });
-    expect(native.calls.at(-1)!.args).toEqual(['9124545289113350724', '', 'https://c.test/1.jpg']);
+    // Not through image(): MangaDex's imageRequest parses page.url and fails on covers.
+    expect(native.calls.at(-1)).toEqual({ fn: 'cover', args: ['9124545289113350724', 'https://c.test/1.jpg'] });
     expect(req.url.startsWith('file:///')).toBe(true);
   });
 });

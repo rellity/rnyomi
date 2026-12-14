@@ -87,9 +87,14 @@ export class FakeMihonNative implements RnyomiMihonModule {
     ];
   }
 
-  async image(id: string, pageUrl: string, imageUrl: string | null) {
-    this.rec('image', id, pageUrl, imageUrl);
+  async image(id: string, pageUrl: string, imageUrl: string | null, index: number) {
+    this.rec('image', id, pageUrl, imageUrl, index);
     return `file:///cache/mihon-images/${encodeURIComponent(`${pageUrl}|${imageUrl ?? ''}`)}`;
+  }
+
+  async cover(id: string, url: string) {
+    this.rec('cover', id, url);
+    return `file:///cache/mihon-images/${encodeURIComponent(`cover|${url}`)}`;
   }
 
   async webUrl(id: string, mangaUrl: string) {

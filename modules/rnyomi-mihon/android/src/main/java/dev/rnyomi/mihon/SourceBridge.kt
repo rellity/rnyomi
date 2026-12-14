@@ -1,7 +1,9 @@
 package dev.rnyomi.mihon
 
 import android.content.Context
+import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -11,6 +13,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -70,23 +73,41 @@ object SourceBridge {
   /**
    * Downloads a page image through the source's own client and request (its headers,
    * cookies and interceptors) into the cache, and returns the file URI.
+   *
+   * The page carries its index: extensions built for lib 1.6 read `Page.index`, which throws
+   * on a page made without one. Only chapter pages come here; covers go through [cover],
+   * because sources such as MangaDex parse `page.url` in `imageRequest`.
    */
-  suspend fun image(context: Context, id: String, pageUrl: String, imageUrl: String?) = guard {
+  suspend fun image(context: Context, id: String, pageUrl: String, imageUrl: String?, index: Int) = guard {
     val s = src(id) as? HttpSource ?: throw MihonException("UNSUPPORTED", "not an HTTP source")
-    val page = Page(pageUrl, imageUrl)
+    val page = Page(index = index, url = pageUrl, imageUrl = imageUrl, musicKey = null)
     if (page.imageUrl.isNullOrEmpty()) page.imageUrl = s.getImageUrl(page)
-    val dir = File(context.cacheDir, "mihon-images").apply { mkdirs() }
-    val file = File(dir, sha1("$id\n${page.url}\n${page.imageUrl}"))
+    cached(File(context.cacheDir, "mihon-images"), "$id\n${page.url}\n${page.imageUrl}") { s.getImage(page) }
+  }
+
+  /**
+   * Downloads a cover the way Mihon does: a plain GET of the thumbnail URL with the source's
+   * headers on the source's client, never through `imageRequest`.
+   */
+  suspend fun cover(context: Context, id: String, url: String) = guard {
+    val s = src(id) as? HttpSource ?: throw MihonException("UNSUPPORTED", "not an HTTP source")
+    cached(File(context.cacheDir, "mihon-covers"), "$id\n$url") { s.client.newCall(GET(url, s.headers)).await() }
+  }
+
+  /** Pages and covers use separate folders, so browsing covers never evicts pages being read. */
+  private suspend fun cached(dir: File, key: String, fetch: suspend () -> Response): String {
+    dir.mkdirs()
+    val file = File(dir, sha1(key))
     if (!file.exists() || file.length() == 0L) {
-      s.getImage(page).use { res ->
+      fetch().use { res ->
         if (!res.isSuccessful) throw HttpException(res.code)
         val tmp = File(dir, "${file.name}.part")
         tmp.outputStream().use { out -> res.body.byteStream().copyTo(out) }
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) throw IOException("could not save image")
       }
       trim(dir)
     }
-    file.toURI().toString().replaceFirst("file:/", "file:///")
+    return file.toURI().toString().replaceFirst("file:/", "file:///")
   }
 
   /** Keeps the image cache near 400 files; the reader and downloader copy what they keep. */
