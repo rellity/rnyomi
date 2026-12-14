@@ -76,12 +76,12 @@ describe('@req DET-05 FAB label', () => {
     const { h, id } = setup();
     await h.series.refresh(id);
     await show(h, id);
-    expect(screen.getByTestId('fab')).toHaveTextContent('Start');
+    expect(screen.getByTestId('fab')).toHaveTextContent('Start', { exact: false }); // after the play icon
     const [c3, , c1] = h.library.getChapters(id);
     await act(async () => h.library.setRead([c1!.id], true));
-    expect(screen.getByTestId('fab')).toHaveTextContent('Resume ch. 2');
+    expect(screen.getByTestId('fab')).toHaveTextContent('Resume ch. 2', { exact: false }); // after the play icon
     await act(async () => h.library.setSeriesRead([id], true));
-    expect(screen.getByTestId('fab')).toHaveTextContent('Read again');
+    expect(screen.getByTestId('fab')).toHaveTextContent('Read again', { exact: false }); // after the play icon
     void c3;
   });
 });

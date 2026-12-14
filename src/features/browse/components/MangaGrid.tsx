@@ -35,7 +35,8 @@ export function MangaGrid({
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
-  const columns = Math.max(2, Math.floor(width / 140));
+  // Three across on phones (Mihon-like density), more on tablets.
+  const columns = Math.max(3, Math.floor(width / 140));
   const cell = Math.floor((width - spacing.sm * 2) / columns);
   return (
     <FlatList

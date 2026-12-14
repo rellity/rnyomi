@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, FlatList, RefreshControl, useWindowDimensions, View } from 'react-native';
 
 import type { LibraryItem } from '../../../domain/library/types';
-import { EmptyState, ListRow, Screen, TextButton } from '../../../ui/components';
+import { EmptyState, HeaderActions, IconButton, ListRow, Screen, TextButton } from '../../../ui/components';
 import { ProgressBar, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
@@ -97,17 +97,17 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
       title: selected.size ? t('library.selected', { count: selected.size }) : showCount ? t('library.titleCount', { count: total }) : t('tab.library'),
       headerRight: () =>
         selected.size ? (
-          <TextButton label={t('common.cancel')} onPress={() => setSelected(new Set())} />
+          <IconButton icon="close" label={t('common.cancel')} onPress={() => setSelected(new Set())} />
         ) : (
-          <View style={{ flexDirection: 'row' }}>
-            <TextButton testID="lib-search" label={t('library.search')} onPress={() => setSearching((s) => !s)} />
-            <TextButton testID="lib-sheet" label={t('library.sheet')} onPress={() => setSheet(true)} />
+          <HeaderActions>
+            <IconButton testID="lib-search" icon="magnify" label={t('library.search')} active={searching} onPress={() => setSearching((s) => !s)} />
+            <IconButton testID="lib-sheet" icon="filter-variant" label={t('library.sheet')} onPress={() => setSheet(true)} />
             {refresh.status === 'running' ? (
-              <TextButton testID="lib-cancel" label={t('common.cancel')} onPress={() => refresher.cancel()} />
+              <IconButton testID="lib-cancel" icon="close-circle-outline" label={t('common.cancel')} onPress={() => refresher.cancel()} />
             ) : (
-              <TextButton testID="lib-refresh" label={t('library.refresh')} onPress={startRefresh} />
+              <IconButton testID="lib-refresh" icon="refresh" label={t('library.refresh')} onPress={startRefresh} />
             )}
-          </View>
+          </HeaderActions>
         ),
     });
   });
@@ -137,11 +137,12 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
 
   const empty =
     total === 0 ? (
-      <EmptyState title={t('library.empty.title')} action={{ label: t('library.empty.action'), onPress: () => navigation.navigate('Browse') }} />
+      <EmptyState icon="bookshelf" title={t('library.empty.title')} action={{ label: t('library.empty.action'), onPress: () => navigation.navigate('Browse') }} />
     ) : debounced ? (
-      <EmptyState title={t('library.noMatch', { query: debounced })} />
+      <EmptyState icon="text-search" title={t('library.noMatch', { query: debounced })} />
     ) : filtersActive ? (
       <EmptyState
+        icon="filter-variant-remove"
         title={t('library.filtered')}
         action={{
           label: t('library.clearFilters'),

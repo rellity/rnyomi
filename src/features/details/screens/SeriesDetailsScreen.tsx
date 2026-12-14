@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
@@ -6,7 +7,7 @@ import { nextUnread } from '../../../domain/downloads/automation';
 import type { DownloadRow } from '../../../domain/downloads/types';
 import { displayChapters, formatNumber, previousInReadingOrder, resumeState } from '../../../domain/library/chapters';
 import type { Chapter, ChapterFilter, ChapterSort } from '../../../domain/library/types';
-import { Button, ErrorRow, Screen, Text, TextButton } from '../../../ui/components';
+import { ActionTile, Button, ErrorRow, HeaderActions, IconButton, type IconName, Screen, Text, TextButton } from '../../../ui/components';
 import { Chip, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
@@ -18,6 +19,29 @@ import { formatDuration } from '../../shared/formatDuration';
 import { useServices, useSetting, useStoreVersion } from '../../shared/services';
 import { ChapterSheet } from '../components/ChapterSheet';
 import { useSeriesDetails } from '../useSeriesDetails';
+
+/** Opacity of the bands that fade the backdrop into the page, top to bottom. */
+const FADE = Array.from({ length: 20 }, (_, i) => ((i + 1) / 20) ** 1.6);
+
+const STATUS_ICONS: Partial<Record<string, IconName>> = {
+  ongoing: 'clock-outline',
+  completed: 'check-all',
+  hiatus: 'pause-circle-outline',
+  cancelled: 'close-circle-outline',
+  licensed: 'copyright',
+};
+
+function MetaLine({ icon, text }: { icon: IconName; text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <MaterialCommunityIcons name={icon} size={16} color={colors.textMuted} />
+      <Text variant="caption" muted numberOfLines={1} style={{ flex: 1 }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
 
 export function SeriesDetailsScreen(props: RootScreenProps<'SeriesDetails'>) {
   const { series } = useServices();
@@ -70,12 +94,12 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
       title: selected.size ? t('details.selected', { count: selected.size }) : '',
       headerRight: () =>
         selected.size ? (
-          <TextButton label={t('common.cancel')} onPress={() => setSelected(new Set())} />
+          <IconButton icon="close" label={t('common.cancel')} onPress={() => setSelected(new Set())} />
         ) : (
-          <View style={{ flexDirection: 'row' }}>
-            {!isLocal ? <TextButton testID="download-menu" label={t('details.download')} onPress={downloadMenuRef.current} /> : null}
-            <TextButton testID="chapter-sheet" label={t('details.chapterSheet')} onPress={() => setSheet(true)} />
-          </View>
+          <HeaderActions>
+            {!isLocal ? <IconButton testID="download-menu" icon="download-outline" label={t('details.download')} onPress={downloadMenuRef.current} /> : null}
+            <IconButton testID="chapter-sheet" icon="filter-variant" label={t('details.chapterSheet')} onPress={() => setSheet(true)} />
+          </HeaderActions>
         ),
     });
   }, [navigation, selected.size, t, isLocal]);
@@ -160,23 +184,37 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           ? t('details.resume', { name: resume.chapter.number >= 0 ? formatNumber(resume.chapter.number) : resume.chapter.name })
           : null;
 
+  const credits = [series.author, series.artist && series.artist !== series.author ? series.artist : null].filter(Boolean).join(' · ');
   const header = (
     <View>
-      <View style={{ flexDirection: 'row', padding: spacing.lg, gap: spacing.lg }}>
-        <View style={{ width: 110, height: 160, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-          {series.coverUrl ? <SourceCoverImage sourceId={series.sourceId} url={series.coverUrl} style={{ width: 110, height: 160 }} /> : null}
+      {series.coverUrl ? (
+        // Backdrop: the cover, faded into the background (no gradient library, so stacked bands).
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 260, overflow: 'hidden' }}>
+          <SourceCoverImage sourceId={series.sourceId} url={series.coverUrl} style={{ width: '100%', height: 260, opacity: 0.35 }} />
+          <View style={{ position: 'absolute', inset: 0, backgroundColor: colors.background, opacity: 0.45 }} />
+          {FADE.map((o, i) => (
+            <View key={i} style={{ position: 'absolute', left: 0, right: 0, bottom: (FADE.length - 1 - i) * 8, height: 8, backgroundColor: colors.background, opacity: o }} />
+          ))}
         </View>
-        <View style={{ flex: 1, gap: spacing.xs }}>
-          <Text variant="title" selectable>
+      ) : null}
+      <View style={{ flexDirection: 'row', padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.lg }}>
+        <View style={{ width: 116, height: 168, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised, elevation: 6, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }}>
+          {series.coverUrl ? <SourceCoverImage sourceId={series.sourceId} url={series.coverUrl} style={{ width: 116, height: 168 }} /> : null}
+        </View>
+        <View style={{ flex: 1, gap: 6, justifyContent: 'flex-end' }}>
+          <Text variant="title" selectable numberOfLines={4} style={{ fontSize: 20, lineHeight: 26 }}>
             {series.title}
           </Text>
-          {series.author ? <Text muted>{series.author}</Text> : null}
-          {series.artist && series.artist !== series.author ? <Text muted>{series.artist}</Text> : null}
-          <Text variant="caption" muted>
-            {[t(`status.${series.status}`), sourceInfo?.name ?? series.sourceId, sourceInfo && !sourceInfo.available ? t('details.sourceMissing') : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
+          {credits ? (
+            <Text muted numberOfLines={2}>
+              {credits}
+            </Text>
+          ) : null}
+          <MetaLine icon={STATUS_ICONS[series.status] ?? 'help-circle-outline'} text={t(`status.${series.status}`)} />
+          <MetaLine
+            icon={sourceInfo && !sourceInfo.available ? 'alert-circle-outline' : 'web'}
+            text={[sourceInfo?.name ?? series.sourceId, sourceInfo && !sourceInfo.available ? t('details.sourceMissing') : null].filter(Boolean).join(' · ')}
+          />
           {series.readDurationMs > 0 ? (
             <Text testID="details-read-time" variant="caption" muted>
               {t('details.readFor', { time: formatDuration(t, series.readDurationMs) })}
@@ -184,9 +222,15 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           ) : null}
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
-        <Button testID="library-toggle" kind={series.inLibrary ? 'secondary' : 'primary'} label={series.inLibrary ? t('details.inLibrary') : t('details.addToLibrary')} onPress={toggleLibrary} />
-        {sourceInfo?.available ? <Button kind="secondary" label={t('common.openInWebView')} onPress={openWeb} /> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md }}>
+        <ActionTile
+          testID="library-toggle"
+          icon={series.inLibrary ? 'heart' : 'heart-outline'}
+          active={series.inLibrary}
+          label={series.inLibrary ? t('details.inLibrary') : t('details.addToLibrary')}
+          onPress={toggleLibrary}
+        />
+        {sourceInfo?.available ? <ActionTile icon="earth" label={t('details.webView')} onPress={openWeb} /> : null}
       </View>
       {series.description ? (
         <Pressable accessibilityRole="button" onPress={() => setExpanded((e) => !e)} style={{ padding: spacing.lg }}>
@@ -214,9 +258,11 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           ]}
         />
       ) : null}
-      <Text variant="heading" style={{ padding: spacing.lg }}>
-        {t('details.chapters', { count: list.length })}
-      </Text>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
+        <Text variant="heading">
+          {t('details.chapters', { count: list.length })}
+        </Text>
+      </View>
       {refresh.status === 'refreshing' && chapters.length === 0 ? <ActivityIndicator color={colors.primary} /> : null}
     </View>
   );
@@ -247,7 +293,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           >
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-            <Text numberOfLines={1}>
+            <Text numberOfLines={1} style={{ fontWeight: c.read ? '400' : '500' }}>
               {c.bookmark ? '★ ' : ''}
               {display === 'number' && c.number >= 0 ? t('details.chapterN', { n: formatNumber(c.number) }) : c.name}
             </Text>
@@ -280,7 +326,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
         </View>
       ) : fabLabel && resume.kind !== 'none' ? (
         <View style={{ position: 'absolute', end: spacing.lg, bottom: spacing.lg }}>
-          <Button testID="fab" label={fabLabel} onPress={() => read(resume.chapter)} />
+          <Button testID="fab" icon="play" label={fabLabel} onPress={() => read(resume.chapter)} />
         </View>
       ) : null}
       <ChapterSheet

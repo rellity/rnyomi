@@ -1,8 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
 
-import { Screen, Segmented, TextButton } from '../../../ui/components';
+import { HeaderActions, IconButton, Screen, Segmented } from '../../../ui/components';
 import type { TabScreenProps } from '../../shared/navigation';
 import { PluginsTab } from '../components/PluginsTab';
 import { SourcesTab } from '../components/SourcesTab';
@@ -20,12 +19,12 @@ export function BrowseScreen({ navigation }: TabScreenProps<'Browse'>) {
     navigation.setOptions({
       headerRight: () =>
         tab === 'plugins' ? (
-          <TextButton label={t('repos.title')} onPress={() => navigation.navigate('Repos')} />
+          <IconButton icon="source-repository" label={t('repos.title')} onPress={() => navigation.navigate('Repos')} />
         ) : (
-          <View style={{ flexDirection: 'row' }}>
-            <TextButton testID="open-link" label={t('openLink.short')} onPress={() => navigation.navigate('OpenLink', {})} />
-            <TextButton testID="global-search-open" label={t('globalSearch.short')} onPress={() => navigation.navigate('GlobalSearch', {})} />
-          </View>
+          <HeaderActions>
+            <IconButton testID="open-link" icon="link-variant" label={t('openLink.short')} onPress={() => navigation.navigate('OpenLink', {})} />
+            <IconButton testID="global-search-open" icon="magnify" label={t('globalSearch.short')} onPress={() => navigation.navigate('GlobalSearch', {})} />
+          </HeaderActions>
         ),
     });
   }, [navigation, tab, t]);

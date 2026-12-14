@@ -67,9 +67,9 @@ export function GlobalSearchScreen({ route, navigation }: RootScreenProps<'Globa
         <Chip label={t('globalSearch.pinnedOnly')} selected={pinnedOnly} onPress={() => setPinnedOnly((v) => !v)} />
       </ChipRow>
       {!submitted ? (
-        <EmptyState title={t('globalSearch.prompt')} />
+        <EmptyState icon="magnify" title={t('globalSearch.prompt')} />
       ) : targets.length === 0 ? (
-        <EmptyState title={t('browse.empty.title')} />
+        <EmptyState icon="puzzle-outline" title={t('browse.empty.title')} />
       ) : (
         <FlatList
           data={rows}

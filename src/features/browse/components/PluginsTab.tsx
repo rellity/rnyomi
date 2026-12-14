@@ -27,6 +27,7 @@ import { SearchBar } from "../../../ui/components/media";
 import { useTheme } from "../../../ui/theme/ThemeContext";
 import { spacing } from "../../../ui/theme/tokens";
 import { describeError } from "../../shared/errors";
+import { languageName } from "../../shared/languages";
 import { useServices, useSetting } from "../../shared/services";
 import { buildPluginSections } from "../pluginSections";
 import { usePluginCatalog } from "../usePlugins";
@@ -39,7 +40,7 @@ type Section = {
 };
 
 export function PluginsTab() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const navigation = useNavigation();
   const { plugins } = useServices();
@@ -73,7 +74,7 @@ export function PluginsTab() {
     for (const g of s.available)
       out.push({
         key: `avail-${g.lang}`,
-        title: t("plugins.availableLang", { lang: g.lang }),
+        title: t("plugins.availableLang", { lang: languageName(g.lang, i18n.language) }),
         data: g.rows,
       });
     if (s.problems.length)
@@ -83,7 +84,7 @@ export function PluginsTab() {
         data: s.problems,
       });
     return out;
-  }, [catalog, languages, showNsfw, query, t]);
+  }, [catalog, languages, showNsfw, query, t, i18n.language]);
 
   const run = (p: Promise<void>, name: string) =>
     p.catch((e: unknown) => {
@@ -107,6 +108,7 @@ export function PluginsTab() {
   if (catalog.repos.length === 0 && catalog.rows.length === 0) {
     return (
       <EmptyState
+        icon="source-repository"
         title={t("plugins.noRepos.title")}
         message={t("plugins.noRepos.message")}
         action={{

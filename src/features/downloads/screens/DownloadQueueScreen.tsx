@@ -4,7 +4,7 @@ import { Alert, SectionList, View } from 'react-native';
 
 import { moveWithinSeries } from '../../../domain/downloads/automation';
 import type { DownloadRow } from '../../../domain/downloads/types';
-import { Button, EmptyState, Screen, SectionHeader, Text, TextButton } from '../../../ui/components';
+import { Button, EmptyState, IconButton, Screen, SectionHeader, Text, TextButton } from '../../../ui/components';
 import { ProgressBar } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
@@ -45,8 +45,9 @@ export function DownloadQueueScreen({ navigation }: RootScreenProps<'DownloadQue
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <TextButton
+        <IconButton
           testID="queue-more"
+          icon="dots-vertical"
           label={t('queue.more')}
           onPress={() =>
             Alert.alert(t('queue.title'), undefined, [
@@ -95,7 +96,7 @@ export function DownloadQueueScreen({ navigation }: RootScreenProps<'DownloadQue
         </Text>
       ) : null}
       {queue.length === 0 ? (
-        <EmptyState title={t('queue.empty')} />
+        <EmptyState icon="download-off-outline" title={t('queue.empty')} />
       ) : (
         <SectionList
           testID="queue-list"

@@ -6,7 +6,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { defaultFilterState, filterValues, isDefaultFilterState, type FilterState } from '../../../domain/sources/filters';
 import type { Filter, MangaRef, Source } from '../../../domain/sources/types';
-import { EmptyState, Screen, Tag, TextButton } from '../../../ui/components';
+import { EmptyState, IconButton, Screen, Tag } from '../../../ui/components';
 import { Chip, ChipRow, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
@@ -65,7 +65,8 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
       title: source?.info.name ?? '',
       headerRight: () =>
         source ? (
-          <TextButton
+          <IconButton
+            icon="earth"
             label={t('common.openInWebView')}
             onPress={() => source.info.baseUrl && navigation.navigate('WebView', { url: source.info.baseUrl, title: source.info.name })}
           />
@@ -151,7 +152,7 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
           action={{ label: t('local.copyPath'), onPress: () => void Clipboard.setStringAsync(local.rootPaths()[0] ?? '') }}
         />
       ) : state.items.length === 0 ? (
-        <EmptyState title={t('catalogue.noResults')} />
+        <EmptyState icon="text-search" title={t('catalogue.noResults')} />
       ) : (
         <MangaGrid
           sourceId={sourceId}

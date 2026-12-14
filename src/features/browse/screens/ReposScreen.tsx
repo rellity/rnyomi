@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, FlatList } from 'react-native';
 
-import { EmptyState, ListRow, Screen, TextButton } from '../../../ui/components';
+import { EmptyState, IconButton, ListRow, Screen, TextButton } from '../../../ui/components';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useServices } from '../../shared/services';
 import { usePluginCatalog } from '../usePlugins';
@@ -15,7 +15,7 @@ export function ReposScreen({ navigation }: RootScreenProps<'Repos'>) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: () => <TextButton label={t('repos.add')} onPress={() => navigation.navigate('AddRepo', {})} />,
+      headerRight: () => <IconButton icon="plus" label={t('repos.add')} onPress={() => navigation.navigate('AddRepo', {})} />,
     });
   }, [navigation, t]);
 
@@ -32,6 +32,7 @@ export function ReposScreen({ navigation }: RootScreenProps<'Repos'>) {
         keyExtractor={(r) => String(r.id)}
         ListEmptyComponent={
           <EmptyState
+            icon="source-repository"
             title={t('plugins.noRepos.title')}
             message={t('plugins.noRepos.message')}
             action={{ label: t('repos.add'), onPress: () => navigation.navigate('AddRepo', {}) }}

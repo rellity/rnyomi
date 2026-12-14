@@ -411,7 +411,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
       ) : null}
       {st.load.status === 'error' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
-          <EmptyState title={describeError(t, st.load.error, sourceName).message} />
+          <EmptyState icon="image-broken-variant" title={describeError(t, st.load.error, sourceName).message} />
           <Button testID="reader-retry" label={t('common.retry')} onPress={() => rc.retry()} />
           <Button kind="secondary" label={t('reader.back')} onPress={() => navigation.goBack()} />
         </View>

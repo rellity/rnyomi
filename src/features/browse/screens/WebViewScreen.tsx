@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { Screen, TextButton } from '../../../ui/components';
+import { IconButton, Screen } from '../../../ui/components';
 import { ProgressBar } from '../../../ui/components/media';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useSetting } from '../../shared/services';
@@ -22,7 +22,7 @@ export function WebViewScreen({ route, navigation }: RootScreenProps<'WebView'>)
   useLayoutEffect(() => {
     navigation.setOptions({
       title: route.params.title ?? route.params.url,
-      headerRight: () => <TextButton label={t('webview.done')} onPress={() => navigation.goBack()} />,
+      headerRight: () => <IconButton icon="check" label={t('webview.done')} onPress={() => navigation.goBack()} />,
     });
   }, [navigation, route.params, t]);
 

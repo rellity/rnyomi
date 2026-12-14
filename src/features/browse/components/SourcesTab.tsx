@@ -5,13 +5,14 @@ import { Alert, SectionList } from 'react-native';
 
 import type { SourceEntry } from '../../../domain/sources/SourceGateway';
 import { deviceLocale } from '../../../i18n';
-import { EmptyState, ListRow, SectionHeader, TextButton } from '../../../ui/components';
+import { Avatar, EmptyState, ListRow, SectionHeader, Tag, TextButton } from '../../../ui/components';
+import { languageName } from '../../shared/languages';
 import { useServices } from '../../shared/services';
 import { useVisibleSources } from '../useSources';
 
 /** Sources tab (browse.md): Pinned, Recently used (5), then All by language. */
 export function SourcesTab({ onGoToPlugins }: { onGoToPlugins: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigation = useNavigation();
   const { sources } = useServices();
   const device = deviceLocale().split('-')[0] ?? 'en';
@@ -27,14 +28,14 @@ export function SourcesTab({ onGoToPlugins }: { onGoToPlugins: () => void }) {
     for (const s of visible) byLang.set(s.lang, [...(byLang.get(s.lang) ?? []), s]);
     const rank = (l: string) => (l.split('-')[0] === device ? 0 : l === 'multi' ? 1 : 2);
     for (const [lang, list] of [...byLang].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))) {
-      out.push({ key: `lang-${lang}`, title: lang === 'local' ? t('sources.local') : lang, data: list });
+      out.push({ key: `lang-${lang}`, title: lang === 'local' ? t('sources.local') : languageName(lang, i18n.language), data: list });
     }
     return out;
-  }, [visible, device, t]);
+  }, [visible, device, t, i18n.language]);
 
   if (visible.length === 0) {
     return (
-      <EmptyState title={t('browse.empty.title')} message={t('browse.empty.message')} action={{ label: t('browse.empty.action'), onPress: onGoToPlugins }} />
+      <EmptyState icon="puzzle-outline" title={t('browse.empty.title')} message={t('browse.empty.message')} action={{ label: t('browse.empty.action'), onPress: onGoToPlugins }} />
     );
   }
 
@@ -54,13 +55,17 @@ export function SourcesTab({ onGoToPlugins }: { onGoToPlugins: () => void }) {
         <ListRow
           testID={`source-${item.id}`}
           title={item.name}
-          subtitle={item.lang}
+          subtitle={item.lang === 'local' ? undefined : languageName(item.lang, i18n.language)}
+          leading={<Avatar name={item.name} />}
           onPress={() => navigation.navigate('Catalogue', { sourceId: item.id })}
           onLongPress={() => menu(item)}
           trailing={
-            item.supportsLatest ? (
-              <TextButton label={t('catalogue.latest')} onPress={() => navigation.navigate('Catalogue', { sourceId: item.id, mode: 'latest' })} />
-            ) : null
+            <>
+              {item.nsfw ? <Tag label={t('plugins.nsfw')} tone="danger" /> : null}
+              {item.supportsLatest ? (
+                <TextButton label={t('catalogue.latest')} onPress={() => navigation.navigate('Catalogue', { sourceId: item.id, mode: 'latest' })} />
+              ) : null}
+            </>
           }
         />
       )}

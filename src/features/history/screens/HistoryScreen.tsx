@@ -5,7 +5,7 @@ import { Alert, Pressable, SectionList, View } from 'react-native';
 import { formatNumber } from '../../../domain/library/chapters';
 import type { HistoryEntry } from '../../../domain/library/types';
 import { dayGroup } from '../../../domain/reader/rules';
-import { Button, EmptyState, ListRow, Screen, SectionHeader, SwitchRow, Tag, Text, TextButton } from '../../../ui/components';
+import { Button, EmptyState, HeaderActions, IconButton, ListRow, Screen, SectionHeader, SwitchRow, Tag, Text, TextButton } from '../../../ui/components';
 import { SearchBar, Sheet, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
@@ -70,10 +70,11 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <View style={{ flexDirection: 'row' }}>
-          <TextButton testID="his-search" label={t('history.search')} onPress={() => setSearching((s) => !s)} />
-          <TextButton
+        <HeaderActions>
+          <IconButton testID="his-search" icon="magnify" label={t('history.search')} onPress={() => setSearching((s) => !s)} />
+          <IconButton
             testID="his-clear"
+            icon="delete-sweep-outline"
             label={t('history.clear')}
             onPress={() =>
               Alert.alert(t('history.clearTitle'), t('history.clearMessage'), [
@@ -82,7 +83,7 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
               ])
             }
           />
-        </View>
+        </HeaderActions>
       ),
     });
   });
@@ -110,9 +111,9 @@ export function HistoryScreen({ navigation }: TabScreenProps<'History'>) {
   };
 
   const empty = debounced ? (
-    <EmptyState title={t('history.noMatch', { query: debounced })} />
+    <EmptyState icon="text-search" title={t('history.noMatch', { query: debounced })} />
   ) : (
-    <EmptyState title={t('history.empty.title')} message={incognito ? t('history.empty.incognito') : undefined} />
+    <EmptyState icon={incognito ? 'incognito' : 'history'} title={t('history.empty.title')} message={incognito ? t('history.empty.incognito') : undefined} />
   );
 
   return (
