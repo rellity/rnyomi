@@ -103,7 +103,7 @@ export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 
 const CHAPTER_COLS = `c.id, c.mangaId, c.url, c.name, c.number, c.volume, c.scanlator, c.uploadDate, c.sourceOrder,
   c.read, c.bookmark, c.lastPageRead, c.pageCount, c.dateFetched, c.removedAt,
-  (d.state = 'done') AS downloaded`;
+  (COALESCE(d.state = 'done', 0) OR EXISTS (SELECT 1 FROM manga lm WHERE lm.id = c.mangaId AND lm.sourceId = 'local')) AS downloaded`;
 
 export class LibraryStore implements LibraryRepository {
   private listeners = new Set<() => void>();
@@ -118,6 +118,11 @@ export class LibraryStore implements LibraryRepository {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Lets other stores whose data feeds these queries (downloads) notify subscribers. */
+  notifyChanged(): void {
+    this.changed();
   }
 
   private changed(): void {
@@ -349,6 +354,16 @@ export class LibraryStore implements LibraryRepository {
     return r ? toChapter(r) : null;
   }
 
+  /** DAT-10: records the persistent cover copy (null clears it). */
+  setCoverLocal(id: number, path: string | null): void {
+    this.db.run('UPDATE manga SET coverLocal = ? WHERE id = ?', [path, id]);
+    this.changed();
+  }
+
+  listSeries(sourceId: string): { id: number; title: string }[] {
+    return this.db.all<{ id: number; title: string }>('SELECT id, title FROM manga WHERE sourceId = ?', [sourceId]);
+  }
+
   setReaderMode(mangaId: number, mode: string | null): void {
     this.db.run('UPDATE manga SET readerMode = ? WHERE id = ?', [mode, mangaId]);
     this.changed();
@@ -388,9 +403,9 @@ export class LibraryStore implements LibraryRepository {
   }
 
   history(q: HistoryQuery): HistoryEntry[] {
-    const select = `SELECT m.id AS mangaId, m.title, m.coverUrl, m.sourceId, s.pluginId,
+    const select = `SELECT m.id AS mangaId, m.title, COALESCE(m.coverLocal, m.coverUrl) AS coverUrl, m.sourceId, s.pluginId,
          c.id AS chapterId, c.name AS chapterName, c.number AS chapterNumber, c.read AS chapterRead,
-         (d.state = 'done') AS chapterDownloaded, h.lastReadAt
+         (COALESCE(d.state = 'done', 0) OR m.sourceId = 'local') AS chapterDownloaded, h.lastReadAt
        FROM history h
        JOIN chapter c ON c.id = h.chapterId
        JOIN manga m ON m.id = c.mangaId
@@ -470,10 +485,10 @@ export class LibraryStore implements LibraryRepository {
   library(q: LibraryQuery): LibraryItem[] {
     const rows = this.db.all<Omit<LibraryItem, 'genres' | 'status' | 'sourceMissing'> & { genres: string; status: number; pluginId: string | null }>(
       `SELECT m.id, m.sourceId, s.name AS sourceName, s.pluginId, m.url, m.title, m.author, m.artist, m.genres, m.status,
-         m.coverUrl, m.dateAdded,
+         COALESCE(m.coverLocal, m.coverUrl) AS coverUrl, m.dateAdded,
          COUNT(c.id) AS totalChapters,
          COALESCE(SUM(c.read = 0), 0) AS unreadCount,
-         COALESCE(SUM(d.state = 'done'), 0) AS downloadedCount,
+         COALESCE(SUM(COALESCE(d.state = 'done', 0) OR m.sourceId = 'local'), 0) AS downloadedCount,
          COALESCE(SUM(c.bookmark = 1), 0) AS bookmarkedCount,
          COALESCE(SUM(c.read = 1 OR c.lastPageRead > 0), 0) AS startedCount,
          COALESCE(MAX(h.lastReadAt), 0) AS lastReadAt,

@@ -14,6 +14,8 @@ export const pluginErrorCodes = [
   'TOO_LARGE',
   'CANCELLED',
   'SOURCE_MISSING',
+  /** DL-06: less than 100 MB free. */
+  'STORAGE_FULL',
 ] as const;
 
 export type PluginErrorCode = (typeof pluginErrorCodes)[number];

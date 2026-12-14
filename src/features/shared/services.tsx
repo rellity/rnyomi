@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import type { Downloader } from '../../domain/downloads/Downloader';
+import type { DownloadRepository } from '../../domain/downloads/types';
+import type { LocalSource } from '../../domain/local/LocalSource';
 import type { LibraryRefresher } from '../../domain/library/LibraryRefresher';
 import type { SeriesService } from '../../domain/library/SeriesService';
 import type { LibraryRepository } from '../../domain/library/types';
@@ -22,6 +25,9 @@ export interface Services {
   library: LibraryRepository;
   series: SeriesService;
   refresher: LibraryRefresher;
+  downloads: Downloader;
+  downloadQueue: DownloadRepository;
+  local: LocalSource;
   reader: {
     loader: ChapterLoader;
     /** A progress tracker for one reader instance (RDR-11..13). */

@@ -18,18 +18,20 @@ export interface PageImageLoader {
   load(sourceId: string, page: PageInfo, signal?: AbortSignal): Promise<PageImage>;
 }
 
-/** Downloaded chapters (DAT-05); implemented by downloads in M4. */
+/** Downloaded chapters (DAT-05), implemented by the downloader. */
 export interface LocalChapterPages {
-  /** Page images when the chapter is fully downloaded, otherwise null. */
-  pages(series: Series, chapter: Chapter): Promise<PageImage[] | null>;
+  /** Pages when the chapter is fully downloaded, otherwise null. Each loads lazily. */
+  pages(series: Series, chapter: Chapter): Promise<{ key: string; load: () => Promise<PageImage> }[] | null>;
 }
 
-export type ReaderPage = { index: number } & ({ kind: 'local'; image: PageImage } | { kind: 'remote'; info: PageInfo });
+export type ReaderPage = { index: number } & ({ kind: 'local'; key: string; load: () => Promise<PageImage> } | { kind: 'remote'; info: PageInfo });
 
 export interface ChapterLoaderOptions {
   sources: SourceGateway;
   images: PageImageLoader;
   local?: LocalChapterPages;
+  /** Local-source chapters read pages from the folder or archive (LOC-05). */
+  localSource?: { storedPages(chapterUrl: string): Promise<{ key: string; load: () => Promise<PageImage> }[]> };
 }
 
 export class ChapterLoader {
@@ -39,7 +41,15 @@ export class ChapterLoader {
   async pages(series: Series, chapter: Chapter, signal?: AbortSignal): Promise<ReaderPage[]> {
     if (chapter.downloaded && this.o.local) {
       const local = await this.o.local.pages(series, chapter);
-      if (local) return local.map((image, index) => ({ index, kind: 'local', image }));
+      if (local) return local.map((p, index) => ({ index, kind: 'local', key: p.key, load: p.load }));
+    }
+    if (series.sourceId === 'local' && this.o.localSource) {
+      try {
+        const stored = await this.o.localSource.storedPages(chapter.url);
+        return stored.map((p, index) => ({ index, kind: 'local', key: p.key, load: p.load }));
+      } catch (e) {
+        throw toSourceError(e);
+      }
     }
     try {
       const list = await this.o.sources.get(series.sourceId).getPages({ url: chapter.url }, { signal });
@@ -51,7 +61,7 @@ export class ChapterLoader {
   }
 
   async image(sourceId: string, page: ReaderPage, signal?: AbortSignal): Promise<PageImage> {
-    if (page.kind === 'local') return page.image;
+    if (page.kind === 'local') return page.load();
     try {
       return await this.o.images.load(sourceId, page.info, signal);
     } catch (e) {

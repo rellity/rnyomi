@@ -23,6 +23,7 @@ import { ReposScreen } from '../../features/browse/screens/ReposScreen';
 import { SourceSettingsScreen } from '../../features/browse/screens/SourceSettingsScreen';
 import { usePluginCatalog } from '../../features/browse/usePlugins';
 import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
+import { DownloadQueueScreen } from '../../features/downloads/screens/DownloadQueueScreen';
 import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
 import { AboutScreen } from '../../features/more/screens/AboutScreen';
@@ -118,6 +119,7 @@ export function RootNavigator() {
           component={ReaderScreen}
           options={{ title: t('reader.title'), animation: 'fade', headerShown: false }}
         />
+        <Stack.Screen name="DownloadQueue" component={DownloadQueueScreen} options={{ title: t('queue.title') }} />
         <Stack.Screen
           name="AddRepo"
           component={AddRepoScreen}

@@ -200,7 +200,7 @@ export class ReaderController {
   /** Page image, cached per page for this reader instance; failures are not cached (RDR-09 retry). */
   image(page: ReaderPage): Promise<PageImage> {
     const sourceId = this.state.series?.sourceId ?? '';
-    const key = page.kind === 'local' ? `local:${page.image.uri}` : `${sourceId}:${page.info.imageUrl ?? page.info.pageUrl ?? ''}:${page.index}`;
+    const key = page.kind === 'local' ? `local:${page.key}` : `${sourceId}:${page.info.imageUrl ?? page.info.pageUrl ?? ''}:${page.index}`;
     let p = this.images.get(key);
     if (!p) {
       p = this.o.loader.image(sourceId, page, this.abort.signal);

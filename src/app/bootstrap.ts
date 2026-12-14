@@ -9,9 +9,17 @@ import { PluginHost } from '../data/plugins/PluginHost';
 import { PluginManager } from '../data/plugins/PluginManager';
 import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
+import { DownloadStore } from '../data/downloads/DownloadStore';
+import { SourcePageFetcher } from '../data/downloads/SourcePageFetcher';
+import { coversDir, defaultRoot, ExpoFileSystem } from '../data/files/expoFileSystem';
+import { CoverStore } from '../data/library/CoverStore';
 import { fetchBytesWith, PageImagePipeline } from '../data/reader/PageImagePipeline';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
+import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
+import { Downloader } from '../domain/downloads/Downloader';
+import { joinPath } from '../domain/files/FileSystem';
 import { LibraryRefresher } from '../domain/library/LibraryRefresher';
+import { LocalSource } from '../domain/local/LocalSource';
 import { SeriesService } from '../domain/library/SeriesService';
 import { ChapterLoader } from '../domain/reader/pages';
 import { ProgressTracker } from '../domain/reader/ProgressTracker';
@@ -46,18 +54,54 @@ export function createServices(db: Database): Services {
   const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb));
   const library = new LibraryStore(db);
   library.collectGarbage(); // DAT-04
-  const series = new SeriesService({ library, sources });
-  const refresher = new LibraryRefresher(series, () => settings.get('library.refresh.skipCompleted'));
+  const fs = new ExpoFileSystem();
+  const fetchBytes = fetchBytesWith((...a) => fetch(...a));
+  const root = defaultRoot();
+  const local = new LocalSource(fs, () => [joinPath(root, 'local'), ...settings.get('local.folders')]);
+  sources.setLocalSource(local);
+  const covers = new CoverStore({ fs, dir: coversDir, library, sources, fetchBytes });
+  const series = new SeriesService({ library, sources, covers });
+  const downloadQueue = new DownloadStore(db);
+  downloadQueue.subscribe(() => library.notifyChanged()); // downloaded flags and counts
+  const downloads = new Downloader({
+    repo: downloadQueue,
+    library,
+    sources,
+    fetcher: new SourcePageFetcher(sources, fetchBytes),
+    fs,
+    root: () => joinPath(root, 'downloads'),
+    settings: {
+      concurrentSources: () => settings.get('downloads.concurrentSources'),
+      pagesPerChapter: () => settings.get('downloads.pagesPerChapter'),
+      saveAsCbz: () => settings.get('downloads.saveAsCbz'),
+      writeComicInfo: () => settings.get('downloads.writeComicInfo'),
+      keepBookmarked: () => settings.get('downloads.keepBookmarked'),
+      wifiOnly: () => settings.get('downloads.wifiOnly'),
+    },
+  });
+  // DAT-05 on startup, then resume any queued work.
+  void downloads
+    .reconcile()
+    .catch(() => undefined)
+    .then(() => downloads.start());
+  const refresher = new LibraryRefresher(
+    series,
+    () => settings.get('library.refresh.skipCompleted'),
+    (summary) => downloads.enqueue(newChaptersToQueue(summary, library, settings.get('downloads.autoDownloadNew'))),
+  );
   const reader = {
-    loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytesWith((...a) => fetch(...a))) }),
+    loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytes), local: downloads, localSource: local }),
     tracker: () =>
       new ProgressTracker({
         library,
         incognito: () => settings.get('reader.incognito'),
         deleteAfterRead: () => settings.get('downloads.deleteAfterRead'),
+        onDeleteDownloads: (ids) => void downloads.deleteDownloads(ids, { auto: true }),
+        onChapterOpened: (c) =>
+          downloads.enqueue(aheadToQueue(library, c, settings.get('downloads.downloadAhead'), (id) => downloadQueue.get(id) !== null)),
       }),
   };
-  return { settings, plugins, sources, library, series, refresher, reader };
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader };
 }
 
 /**

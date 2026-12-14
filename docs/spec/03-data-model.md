@@ -78,6 +78,7 @@ One plugin may expose several sources (for example one per language).
 | chapterFilter | TEXT NULL | JSON `{unread?, downloaded?, bookmarked?}` |
 | notes | TEXT NULL | Reserved |
 | lastOpenedAt | INTEGER NOT NULL DEFAULT 0 | Last time the series was opened from browse, search or a link. Used by DAT-04. Added in migration 0003 |
+| coverLocal | TEXT NULL | Persistent cover copy under `files/covers/` (DAT-10). Added in migration 0004 |
 
 Constraints and indexes: `UNIQUE(sourceId, url)`, `INDEX(inLibrary)`, `INDEX(title COLLATE NOCASE)`.
 

@@ -6,10 +6,19 @@ import { render } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import * as nodeFs from 'node:fs';
+import * as nodeOs from 'node:os';
+import * as nodePath from 'node:path';
+
+import { DownloadStore } from '../../data/downloads/DownloadStore';
+import { NodeFileSystem } from '../../data/files/testing/nodeFileSystem';
 import { initDatabase } from '../../data/db/openDatabase';
 import { openNodeDriver } from '../../data/db/testing/nodeDriver';
 import { LibraryStore } from '../../data/library/LibraryStore';
+import { Downloader } from '../../domain/downloads/Downloader';
+import type { PageFetcher } from '../../domain/downloads/types';
 import { LibraryRefresher } from '../../domain/library/LibraryRefresher';
+import { LocalSource } from '../../domain/local/LocalSource';
 import { SeriesService } from '../../domain/library/SeriesService';
 import { ChapterLoader, type PageImageLoader } from '../../domain/reader/pages';
 import { ProgressTracker } from '../../domain/reader/ProgressTracker';
@@ -36,6 +45,33 @@ export function makeServices() {
   const library = new LibraryStore(db);
   const series = new SeriesService({ library, sources });
   const refresher = new LibraryRefresher(series, () => settings.get('library.refresh.skipCompleted'));
+  const tmp = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'rnyomi-h-'));
+  const fs = new NodeFileSystem();
+  const downloadQueue = new DownloadStore(db);
+  downloadQueue.subscribe(() => library.notifyChanged()); // downloaded flags and counts
+  const fetcher: PageFetcher = {
+    async fetch() {
+      return { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), mime: 'image/png' };
+    },
+  };
+  const downloads = new Downloader({
+    repo: downloadQueue,
+    library,
+    sources,
+    fetcher,
+    fs,
+    root: () => nodePath.join(tmp, 'downloads'),
+    sleep: async () => {},
+    settings: {
+      concurrentSources: () => settings.get('downloads.concurrentSources'),
+      pagesPerChapter: () => settings.get('downloads.pagesPerChapter'),
+      saveAsCbz: () => settings.get('downloads.saveAsCbz'),
+      writeComicInfo: () => settings.get('downloads.writeComicInfo'),
+      keepBookmarked: () => settings.get('downloads.keepBookmarked'),
+      wifiOnly: () => settings.get('downloads.wifiOnly'),
+    },
+  });
+  const local = new LocalSource(fs, () => [nodePath.join(tmp, 'local')]);
   const images: PageImageLoader & { calls: string[] } = {
     calls: [],
     async load(_sourceId, page) {
@@ -45,7 +81,7 @@ export function makeServices() {
   };
   const deleted: number[][] = [];
   const reader = {
-    loader: new ChapterLoader({ sources, images }),
+    loader: new ChapterLoader({ sources, images, local: downloads, localSource: local }),
     tracker: () =>
       new ProgressTracker({
         library,
@@ -54,7 +90,7 @@ export function makeServices() {
         onDeleteDownloads: (ids) => deleted.push(ids),
       }),
   };
-  const services: Services = { settings, plugins, sources, library, series, refresher, reader };
+  const services: Services = { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader };
   // Fake sources belong to an installed plugin row, so the library does not label them missing.
   db.run(
     `INSERT INTO plugin (id, repoId, name, version, apiVersion, lang, nsfw, sha256, bundlePath, enabled, installedAt, status)
@@ -65,7 +101,7 @@ export function makeServices() {
     db.run('INSERT OR IGNORE INTO source (id, pluginId, name, lang, supportsLatest) VALUES (?, ?, ?, ?, 1)', [id, 'test.fake', over.name ?? id, over.lang ?? 'en']);
     return sources.add(new FakeSource({ ...over, id }));
   };
-  return { db, services, settings, plugins, sources, library, series, refresher, addSource, images, deleted };
+  return { db, services, settings, plugins, sources, library, series, refresher, addSource, images, deleted, downloads, downloadQueue, local, tmp };
 }
 
 export type Harness = ReturnType<typeof makeServices>;

@@ -44,7 +44,7 @@ export function PageView({
   pageNumber: number;
 }) {
   const { t } = useTranslation();
-  const key = page.kind === 'local' ? page.image.uri : `${page.info.imageUrl ?? page.info.pageUrl}#${page.index}`;
+  const key = page.kind === 'local' ? page.key : `${page.info.imageUrl ?? page.info.pageUrl}#${page.index}`;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Loaded>({ key, status: 'loading' });
   const [ratio, setRatio] = useState<number | null>(null);

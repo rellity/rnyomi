@@ -3,6 +3,7 @@
  * loaded by the image view straight from the request; XOR/AES-encoded images
  * are fetched here, decoded and handed over as a data URI.
  */
+import { sniffImageMime } from '../../domain/files/base64';
 import type { PageImage, PageImageLoader } from '../../domain/reader/pages';
 import { SourceError } from '../../domain/sources/errors';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
@@ -33,20 +34,7 @@ export const fetchBytesWith =
   };
 
 /** Detects the image type from magic bytes (RDR-10). */
-export function sniffMime(b: Uint8Array): string | null {
-  const at = (i: number, ...v: number[]) => v.every((x, j) => b[i + j] === x);
-  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
-  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return 'image/png';
-  if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif';
-  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
-  if (at(4, 0x66, 0x74, 0x79, 0x70)) {
-    const brand = String.fromCharCode(...b.subarray(8, 12));
-    if (brand.startsWith('avi')) return 'image/avif';
-    if (brand.startsWith('hei') || brand.startsWith('mif')) return 'image/heif';
-  }
-  if (at(0, 0xff, 0x0a) || at(0, 0, 0, 0, 0x0c, 0x4a, 0x58, 0x4c, 0x20)) return 'image/jxl';
-  return null;
-}
+export const sniffMime = sniffImageMime;
 
 export function decodeTransform(t: ImageTransform, data: Uint8Array): Uint8Array {
   if (t.type === 'xor') {

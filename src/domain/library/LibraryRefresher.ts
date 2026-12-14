@@ -13,6 +13,8 @@ export class LibraryRefresher {
   constructor(
     private readonly series: SeriesService,
     private readonly skipCompleted: () => boolean,
+    /** Called after each refresh (auto-download, LIB-10). */
+    private readonly onSummary?: (summary: LibraryRefreshSummary) => void,
   ) {}
 
   getState = (): RefresherState => this.state;
@@ -41,6 +43,7 @@ export class LibraryRefresher {
     });
     this.controller = null;
     this.set({ status: 'idle', last: summary });
+    this.onSummary?.(summary);
     return summary;
   }
 

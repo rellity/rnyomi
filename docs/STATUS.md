@@ -55,3 +55,35 @@ Deviations and gaps:
 - **Tiles:** spec 04 §4.6 did not define `order`. It is now defined (output position `i` takes scrambled tile `order[i]`, row-major). Descrambling is done with cropped image views, not by re-encoding, so PLG-24's "downloaded files contain the descrambled image" is left to M4.
 - **Image cache** is the platform image cache plus per-instance request memoisation. `reader.cacheSizeMb` is not enforced (ARC-04).
 - **Preloading** resolves page requests ahead. Bytes are fetched ahead only when the image view renders them (the window is ±2 items). `Image.prefetch` cannot send headers.
+
+## M4 — Downloads and local source
+Delivered:
+- **Downloader** (domain, over file-system, queue and page-fetcher ports):
+  - DL-01 idempotent queueing; DL-03 per-source concurrency (one chapter per source, `pagesPerChapter` pages in parallel).
+  - DL-04 algorithm: temp dir, `NNN.ext` pages from the sniffed type, 1/4/10 s retries, `ComicInfo.xml`, `.complete` marker, or a stored CBZ written via `.cbz.tmp` and a rename.
+  - DL-05: chapters are never marked done while pages are missing; a retry skips pages already on disk.
+  - DL-06 free-space pause, DL-07 network wait and automatic resume, DL-08 cancel, DL-09 delete-after-read honouring `keepBookmarked`.
+- **Paths and reconciliation:** DAT-09 path sanitising and collision suffixes; DAT-05 reconciliation on startup.
+- **Reading:** downloaded chapters open from disk with no source call (RDR-07).
+- **Download queue screen:**
+  - grouped by series, with progress and state/error text;
+  - pause/resume; move to top/bottom, cancel, move or cancel a whole series;
+  - retry failed, sort by number or date, clear queue.
+- **Details:** a per-chapter download/cancel/retry button; download and delete for a selection; a *Download* menu (next 1/5/10, all unread); *Remove and delete downloads*.
+- **Auto-download:** new chapters from a library refresh (`autoDownloadNew`) and download-ahead while reading (`downloadAhead`).
+- **Local source** (LOC-01..05): series folders with CBZ/ZIP or image-folder chapters; natural sort; hidden entries ignored; unsupported formats reported. Metadata precedence is details.json → ComicInfo → directory name. ZIP pages are read by entry from the central directory with random-access reads, and deflated entries are inflated in memory, with no extraction. Local chapters count as downloaded. The catalogue empty state explains the folder layout.
+- **Covers (DAT-10):** a library cover is copied to `files/covers/<sha1>.<ext>` (migration 0004 `manga.coverLocal`), and library and history rows prefer the local copy.
+
+Deviations and gaps:
+- **DL-02: no foreground service and no notification.** The downloader runs on the JS thread while the app process is alive. When the app is backgrounded for long, Android may suspend or kill it; queued work resumes at the next start. The queue screen says "Downloads run while rnyomi is open."
+- **DL-07 / Wi-Fi only:** the engine supports network and metered-network waits, but no connectivity source is wired (that would need `@react-native-community/netinfo` or `expo-network`). Today a lost connection shows up as page failures: retries, then `error`.
+- **Storage location:** only the default app-specific location (`<documents>/rnyomi`). SAF folder picking (downloads and `local.folders`) is not implemented. Extra local folders are accepted only as plain file paths.
+- **Tiles (PLG-24):** tiled pages are stored scrambled, with a `tiles.json` sidecar that the reader applies; they are not re-encoded descrambled. XOR/AES pages are stored decoded.
+- **DL-04 cache reuse:** pages are always fetched again rather than copied from the image cache.
+- **Drag-to-reorder** in the queue is replaced by *Move to top/bottom*.
+- **LOC-04:**
+  - scanning runs on the JS thread, and every first catalogue page rescans the folders;
+  - the 1,000-series / 10 s budget is unmeasured;
+  - a cover from the first page of an archive-only series is not generated (`cover.*` or a folder chapter's first image is used).
+- **DAT-10:** covers are persisted when added to the library, but not removed when a series leaves the library.
+- **NFR-03 and NFR-13:** offline behaviour is covered by tests (downloaded and local chapters read with no source calls). The 300 ms open budget is unmeasured.

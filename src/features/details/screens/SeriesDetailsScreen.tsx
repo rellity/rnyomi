@@ -1,7 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, RefreshControl, View } from 'react-native';
 
+import { nextUnread } from '../../../domain/downloads/automation';
+import type { DownloadRow } from '../../../domain/downloads/types';
 import { displayChapters, formatNumber, previousInReadingOrder, resumeState } from '../../../domain/library/chapters';
 import type { Chapter, ChapterFilter, ChapterSort } from '../../../domain/library/types';
 import { Button, ErrorRow, Screen, Text, TextButton } from '../../../ui/components';
@@ -11,7 +13,7 @@ import { radius, spacing } from '../../../ui/theme/tokens';
 import { describeError } from '../../shared/errors';
 import { ErrorState } from '../../shared/ErrorState';
 import type { RootScreenProps } from '../../shared/navigation';
-import { useServices, useSetting } from '../../shared/services';
+import { useServices, useSetting, useStoreVersion } from '../../shared/services';
 import { ChapterSheet } from '../components/ChapterSheet';
 import { useSeriesDetails } from '../useSeriesDetails';
 
@@ -27,7 +29,8 @@ export function SeriesDetailsScreen(props: RootScreenProps<'SeriesDetails'>) {
 function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'> & { mangaId: number }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { library, sources, series: service } = useServices();
+  const { library, sources, series: service, downloads, downloadQueue } = useServices();
+  const dlVersion = useStoreVersion(downloadQueue);
   const [snack, setSnack] = useState<SnackbarMessage | null>(null);
   const onNew = useCallback((n: number) => setSnack({ text: t('details.newChapters', { count: n }) }), [t]);
   const { series, chapters, refresh, run } = useSeriesDetails(mangaId, !!route.params.fromLibrary, onNew);
@@ -37,8 +40,28 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
   const [sheet, setSheet] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const downloadMenuRef = useRef<() => void>(() => {});
 
   const sourceInfo = series ? sources.info(series.sourceId) : null;
+  const isLocal = series?.sourceId === 'local';
+  const rows = useMemo(() => {
+    void dlVersion;
+    return new Map<number, DownloadRow>(chapters.map((c) => [c.id, downloadQueue.get(c.id)]).filter((e): e is [number, DownloadRow] => !!e[1]));
+  }, [downloadQueue, chapters, dlVersion]);
+
+  const downloadMenu = () => {
+    const pick = (n: number) => downloads.enqueue(nextUnread(chapters, n).map((c) => c.id));
+    Alert.alert(t('details.download'), undefined, [
+      { text: t('details.downloadNext', { count: 1 }), onPress: () => pick(1) },
+      { text: t('details.downloadNext', { count: 5 }), onPress: () => pick(5) },
+      { text: t('details.downloadNext', { count: 10 }), onPress: () => pick(10) },
+      { text: t('details.downloadUnread'), onPress: () => pick(Number.MAX_SAFE_INTEGER) },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+  useEffect(() => {
+    downloadMenuRef.current = downloadMenu;
+  });
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -47,10 +70,13 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
         selected.size ? (
           <TextButton label={t('common.cancel')} onPress={() => setSelected(new Set())} />
         ) : (
-          <TextButton testID="chapter-sheet" label={t('details.chapterSheet')} onPress={() => setSheet(true)} />
+          <View style={{ flexDirection: 'row' }}>
+            {!isLocal ? <TextButton testID="download-menu" label={t('details.download')} onPress={downloadMenuRef.current} /> : null}
+            <TextButton testID="chapter-sheet" label={t('details.chapterSheet')} onPress={() => setSheet(true)} />
+          </View>
         ),
     });
-  }, [navigation, selected.size, t]);
+  }, [navigation, selected.size, t, isLocal]);
 
   // DET-01: per-series settings override the global defaults.
   const sort: ChapterSort = series?.chapterSort ?? globalSort;
@@ -71,12 +97,20 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
 
   const toggleLibrary = async () => {
     if (series.inLibrary) {
-      const downloaded = chapters.some((c) => c.downloaded);
+      const downloaded = !isLocal && chapters.some((c) => c.downloaded);
       const remove = () => library.setInLibrary([mangaId], false);
       if (downloaded) {
         Alert.alert(t('details.removeTitle'), t('details.removeDownloads'), [
           { text: t('common.cancel'), style: 'cancel' },
           { text: t('details.remove'), style: 'destructive', onPress: remove },
+          {
+            text: t('details.removeAndDelete'),
+            style: 'destructive',
+            onPress: () => {
+              remove();
+              void downloads.deleteDownloads(chapters.filter((c) => c.downloaded).map((c) => c.id));
+            },
+          },
         ]);
       } else remove();
       return;
@@ -95,6 +129,16 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
   };
 
   const read = (c: Chapter) => navigation.navigate('Reader', { mangaId, chapterId: c.id });
+
+  const dlButton = (c: Chapter) => {
+    if (isLocal) return null;
+    const r = rows.get(c.id);
+    if (!r) return <TextButton testID={`dl-${c.id}`} label="↓" onPress={() => downloads.enqueue([c.id])} />;
+    if (r.state === 'done') return null;
+    if (r.state === 'error') return <TextButton testID={`dl-retry-${c.id}`} label={t('common.retry')} onPress={() => downloads.enqueue([c.id])} />;
+    const label = r.state === 'downloading' && r.pagesTotal ? `${r.pagesDone}/${r.pagesTotal}` : t('details.queued');
+    return <TextButton testID={`dl-cancel-${c.id}`} label={`${label} ✕`} onPress={() => void downloads.cancel([c.id])} />;
+  };
   const toggleSel = (c: Chapter) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -194,6 +238,8 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
               opacity: c.read ? 0.55 : 1,
             }}
           >
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
             <Text numberOfLines={1}>
               {c.bookmark ? '★ ' : ''}
               {display === 'number' && c.number >= 0 ? t('details.chapterN', { n: formatNumber(c.number) }) : c.name}
@@ -203,6 +249,9 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
+            </View>
+            {dlButton(c)}
+            </View>
           </Pressable>
         )}
         contentContainerStyle={{ paddingBottom: 96 }}
@@ -212,6 +261,12 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           <TextButton testID="sel-read" label={t('details.markRead')} onPress={() => { library.setRead([...selected], true); done(); }} />
           <TextButton testID="sel-unread" label={t('details.markUnread')} onPress={() => { library.setRead([...selected], false); done(); }} />
           <TextButton testID="sel-bookmark" label={selList.every((c) => c.bookmark) ? t('details.unbookmark') : t('details.bookmark')} onPress={() => { library.setBookmark([...selected], !selList.every((c) => c.bookmark)); done(); }} />
+          {!isLocal && selList.some((c) => !c.downloaded) ? (
+            <TextButton testID="sel-download" label={t('details.download')} onPress={() => { downloads.enqueue(selList.filter((c) => !c.downloaded).map((c) => c.id)); done(); }} />
+          ) : null}
+          {!isLocal && selList.some((c) => c.downloaded) ? (
+            <TextButton testID="sel-delete" label={t('details.deleteDownload')} onPress={() => { void downloads.deleteDownloads(selList.filter((c) => c.downloaded).map((c) => c.id)); done(); }} />
+          ) : null}
           {selected.size === 1 ? (
             <TextButton testID="sel-previous" label={t('details.markPrevious')} onPress={() => { library.setRead(previousInReadingOrder(chapters, [...selected][0]!).map((c) => c.id), true); done(); }} />
           ) : null}

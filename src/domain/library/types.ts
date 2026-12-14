@@ -137,6 +137,8 @@ export interface LibraryRepository {
   /** Other library series with the same title, case-insensitive, from another source. */
   sameTitleElsewhere(id: number): { title: string; sourceName: string } | null;
   getChapter(id: number): Chapter | null;
+  /** Every stored series of a source (DAT-05 reconciliation). */
+  listSeries(sourceId: string): { id: number; title: string }[];
   /** RDR-01: null resets to the default mode. */
   setReaderMode(mangaId: number, mode: string | null): void;
   saveProgress(chapterId: number, p: ProgressUpdate): void;

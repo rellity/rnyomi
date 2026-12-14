@@ -61,7 +61,7 @@ describe('@req RDR-07 page list source', () => {
     const loader = new ChapterLoader({
       sources: gw1(src),
       images: { load: async () => ({ uri: 'x' }) },
-      local: { pages: async () => [{ uri: 'file:///1.png' }, { uri: 'file:///2.png' }] },
+      local: { pages: async () => ['file:///1.png', 'file:///2.png'].map((uri) => ({ key: uri, load: async () => ({ uri }) })) },
     });
     const pages = await loader.pages(series, chapter(true));
     expect(pages.map((p) => p.kind)).toEqual(['local', 'local']);

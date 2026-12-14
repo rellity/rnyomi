@@ -103,10 +103,10 @@ export class FakeSource implements Source {
 }
 
 export class FakeSourceGateway implements SourceGateway {
-  entries = new Map<string, { source: FakeSource; entry: SourceEntry }>();
+  entries = new Map<string, { source: Source; entry: SourceEntry }>();
   private listeners = new Set<() => void>();
 
-  add(source: FakeSource, over: Partial<SourceEntry> = {}): FakeSource {
+  add<T extends Source>(source: T, over: Partial<SourceEntry> = {}): T {
     this.entries.set(source.info.id, {
       source,
       entry: { ...source.info, pinned: false, lastUsedAt: 0, available: true, ...over },

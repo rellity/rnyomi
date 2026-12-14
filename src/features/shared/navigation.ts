@@ -31,6 +31,7 @@ export type RootStackParamList = {
   Settings: undefined;
   SettingsSection: { section: SettingSection };
   About: undefined;
+  DownloadQueue: undefined;
 };
 
 export type RootScreenProps<K extends keyof RootStackParamList> = NativeStackScreenProps<

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -20,7 +21,7 @@ type Mode = 'popular' | 'latest' | 'search';
 export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogue'>) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { sources, library, series } = useServices();
+  const { sources, library, series, local } = useServices();
   const { sourceId } = route.params;
   const resolved = useMemo((): { source: Source | null; missing: unknown } => {
     try {
@@ -136,6 +137,12 @@ export function CatalogueScreen({ route, navigation }: RootScreenProps<'Catalogu
         </View>
       ) : state.status === 'error' ? (
         <ErrorState error={state.error} sourceName={source?.info.name} onRetry={reload} webUrl={source?.info.baseUrl} />
+      ) : state.items.length === 0 && sourceId === 'local' && mode !== 'search' ? (
+        <EmptyState
+          title={t('local.empty.title')}
+          message={t('local.empty.message', { path: local.rootPaths()[0] ?? '' })}
+          action={{ label: t('local.copyPath'), onPress: () => void Clipboard.setStringAsync(local.rootPaths()[0] ?? '') }}
+        />
       ) : state.items.length === 0 ? (
         <EmptyState title={t('catalogue.noResults')} />
       ) : (

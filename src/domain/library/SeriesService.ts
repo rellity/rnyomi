@@ -27,6 +27,8 @@ export interface SeriesServiceOptions {
   library: LibraryRepository;
   sources: SourceGateway;
   now?: () => number;
+  /** DAT-10: copies the cover to persistent storage when a series joins the library. */
+  covers?: { persist(mangaId: number): Promise<void> };
   /** Max concurrent series refreshes (ARC-03). */
   concurrency?: number;
 }
@@ -69,7 +71,14 @@ export class SeriesService {
     this.o.library.setInLibrary([mangaId], true);
     const duplicate = this.o.library.sameTitleElsewhere(mangaId);
     const s = this.o.library.getSeries(mangaId);
-    if (s && s.detailsFetchedAt === 0) void this.refresh(mangaId).catch(() => undefined);
+    if (s && s.detailsFetchedAt === 0) {
+      void this.refresh(mangaId)
+        .catch(() => undefined)
+        .then(() => this.o.covers?.persist(mangaId))
+        .catch(() => undefined);
+    } else {
+      void this.o.covers?.persist(mangaId).catch(() => undefined);
+    }
     return { duplicate };
   }
 

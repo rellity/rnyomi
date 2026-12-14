@@ -13,6 +13,8 @@ export interface ProgressTrackerOptions {
   deleteAfterRead: () => DeleteAfterRead;
   /** Called with chapter ids whose downloads should be deleted (wired to downloads in M4). */
   onDeleteDownloads?: (chapterIds: number[]) => void;
+  /** Called when a chapter opens (download-ahead). */
+  onChapterOpened?: (chapter: Chapter) => void;
   now?: () => number;
   debounceMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -49,6 +51,7 @@ export class ProgressTracker {
     this.finished = chapter.read;
     this.accumulated = 0;
     this.foregroundSince = this.now();
+    this.o.onChapterOpened?.(chapter);
     if (this.o.incognito()) return;
     this.o.library.touchHistory(chapter.id, this.now());
     if (pageCount !== undefined && pageCount !== chapter.pageCount) this.o.library.saveProgress(chapter.id, { pageCount });
