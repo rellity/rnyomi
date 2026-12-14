@@ -8,13 +8,16 @@ on:
     workflows: [release]
     types: [completed]
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/screenshots.yml', '.github/scripts/**']
 
 permissions:
   contents: write
 
 jobs:
   emulator:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

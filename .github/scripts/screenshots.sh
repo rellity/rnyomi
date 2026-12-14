@@ -7,6 +7,8 @@ mkdir -p "$OUT"
 PKG=app.rnyomi
 
 adb install -r app.apk
+adb logcat -c
+adb shell getprop ro.product.cpu.abilist > "$OUT/abilist.txt"
 
 dump() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -41,20 +43,19 @@ launch() {
   adb shell am start -n "$PKG/.MainActivity"
   wait $rec
   adb pull /sdcard/launch.mp4 "$OUT/launch-$mode.mp4"
-  mkdir -p "$OUT/launch-$mode"
-  ffmpeg -loglevel error -i "$OUT/launch-$mode.mp4" -vf "fps=5,scale=360:-1" "$OUT/launch-$mode/%02d.png"
   shot "app-$mode"
 }
 
 launch no   # first launch also creates the database
 launch no   # a normal cold start
-mv "$OUT/launch-no" "$OUT/launch-light"; mv "$OUT/launch-no.mp4" "$OUT/launch-light.mp4"; mv "$OUT/app-no.png" "$OUT/app-light.png"
+mv "$OUT/launch-no.mp4" "$OUT/launch-light.mp4"; mv "$OUT/app-no.png" "$OUT/app-light.png"
 launch yes
-mv "$OUT/launch-yes" "$OUT/launch-dark"; mv "$OUT/launch-yes.mp4" "$OUT/launch-dark.mp4"; mv "$OUT/app-yes.png" "$OUT/app-dark.png"
+mv "$OUT/launch-yes.mp4" "$OUT/launch-dark.mp4"; mv "$OUT/app-yes.png" "$OUT/app-dark.png"
 
 # More → About → Check for updates (dark).
 tap "More" && sleep 2 && tap "About" && sleep 2 && shot about
 tap "Check for updates" && sleep 6 && shot about-checked
-adb logcat -d -t 400 > "$OUT/logcat.txt" || true
+adb logcat -d -b crash > "$OUT/crash.txt" || true
+adb logcat -d -b main,system,crash > "$OUT/logcat.txt" || true
 ls -R "$OUT"
 exit 0
