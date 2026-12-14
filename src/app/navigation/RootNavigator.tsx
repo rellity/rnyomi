@@ -8,8 +8,10 @@ import {
   type Theme as NavTheme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useMemo, type ComponentProps } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddRepoScreen } from '../../features/browse/screens/AddRepoScreen';
 import { updateCount } from '../../features/browse/pluginSections';
@@ -98,6 +100,18 @@ function Tabs() {
   );
 }
 
+/** Screens that handle the system bars themselves: the tab bar pads its own bottom, the reader draws edge to edge. */
+const FULL_BLEED = new Set<string>(['Tabs', 'Reader']);
+
+/**
+ * The app draws edge to edge (Android 15+), so stack screens keep their content
+ * clear of the navigation bar (bottom, or the side in landscape) here.
+ */
+function SystemBarInsets({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <View style={{ flex: 1, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>{children}</View>;
+}
+
 export function RootNavigator() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -121,7 +135,7 @@ export function RootNavigator() {
       <Stack.Navigator
         screenLayout={({ children, route, navigation }) => (
           <ScreenErrorBoundary name={route.name} onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}>
-            {children}
+            {FULL_BLEED.has(route.name) ? children : <SystemBarInsets>{children}</SystemBarInsets>}
           </ScreenErrorBoundary>
         )}
       >

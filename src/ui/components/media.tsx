@@ -2,6 +2,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, type ImageURISource, Modal, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../theme/tokens';
@@ -180,10 +181,12 @@ export function SearchBar({
 
 export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const { colors } = useTheme();
+  // The sheet's window also draws edge to edge: its surface runs under the navigation bar, its content stays above it.
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: '#0009' }} onPress={onClose} />
-      <View style={{ maxHeight: '80%', backgroundColor: colors.surface, borderTopLeftRadius: radius.lg + 8, borderTopRightRadius: radius.lg + 8 }}>
+      <View style={{ maxHeight: '80%', paddingBottom: insets.bottom, backgroundColor: colors.surface, borderTopLeftRadius: radius.lg + 8, borderTopRightRadius: radius.lg + 8 }}>
         <View style={{ alignItems: 'center', paddingTop: spacing.sm }}>
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
         </View>

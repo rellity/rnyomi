@@ -1,6 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, AppState, FlatList, StatusBar, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import {
@@ -51,6 +52,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [tapInvert] = useSetting('reader.tapInvert');
   const [showZones] = useSetting('reader.showTapZonesOnOpen');
   const [zonesVisible, setZonesVisible] = useState(showZones);
+  const insets = useSafeAreaInsets(); // pages draw under the navigation bar; the page number stays above it
   const [showPageNumber] = useSetting('reader.showPageNumber');
   const [stitchSetting] = useSetting('reader.stitchPages');
   const [background] = useSetting('reader.background');
@@ -458,7 +460,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         </View>
       ) : null}
       {showPageNumber && !overlay && total > 0 && st.page >= 0 && st.page < total ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: spacing.sm, left: 0, right: 0, alignItems: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: spacing.sm + insets.bottom, left: 0, right: 0, alignItems: 'center' }}>
           <Text testID="page-number" variant="caption" style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: spacing.sm, borderRadius: 8 }}>
             {t('reader.pageOf', { page: shownPage(st.page) + 1, total: shownTotal })}
           </Text>
