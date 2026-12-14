@@ -46,17 +46,20 @@ export function Button({
   onPress,
   kind = 'primary',
   disabled,
+  testID,
 }: {
   label: string;
   onPress: () => void;
   kind?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  testID?: string;
 }) {
   const { colors } = useTheme();
   const bg = kind === 'primary' ? colors.primary : kind === 'danger' ? colors.danger : colors.surfaceRaised;
   const fg = kind === 'primary' ? colors.onPrimary : kind === 'danger' ? colors.onDanger : colors.text;
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
@@ -113,6 +116,7 @@ export function ListRow({
   title,
   subtitle,
   onPress,
+  onLongPress,
   trailing,
   disabled,
   testID,
@@ -120,6 +124,7 @@ export function ListRow({
   title: string;
   subtitle?: string;
   onPress?: () => void;
+  onLongPress?: () => void;
   trailing?: ReactNode;
   disabled?: boolean;
   testID?: string;
@@ -130,8 +135,9 @@ export function ListRow({
       testID={testID}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled || !onPress}
+      disabled={disabled || (!onPress && !onLongPress)}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.row,
         { borderBottomColor: colors.border, opacity: disabled ? 0.5 : 1 },

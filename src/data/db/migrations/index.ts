@@ -1,5 +1,6 @@
 import init from './0001_init';
 import repoIndexCache from './0002_repo_index_cache';
+import mangaLastOpened from './0003_manga_last_opened';
 
 export interface Migration {
   /** Schema version this migration produces. Must be contiguous from 1. */
@@ -16,4 +17,5 @@ export interface Migration {
 export const migrations: readonly Migration[] = [
   { version: 1, name: 'init', sql: init },
   { version: 2, name: 'repo_index_cache', sql: repoIndexCache },
+  { version: 3, name: 'manga_last_opened', sql: mangaLastOpened },
 ];

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
 
 import { Screen, Segmented, TextButton } from '../../../ui/components';
 import type { TabScreenProps } from '../../shared/navigation';
@@ -18,7 +19,14 @@ export function BrowseScreen({ navigation }: TabScreenProps<'Browse'>) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () =>
-        tab === 'plugins' ? <TextButton label={t('repos.title')} onPress={() => navigation.navigate('Repos')} /> : null,
+        tab === 'plugins' ? (
+          <TextButton label={t('repos.title')} onPress={() => navigation.navigate('Repos')} />
+        ) : (
+          <View style={{ flexDirection: 'row' }}>
+            <TextButton testID="open-link" label={t('openLink.short')} onPress={() => navigation.navigate('OpenLink', {})} />
+            <TextButton testID="global-search-open" label={t('globalSearch.short')} onPress={() => navigation.navigate('GlobalSearch', {})} />
+          </View>
+        ),
     });
   }, [navigation, tab, t]);
 

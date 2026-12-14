@@ -14,6 +14,10 @@ import { useTranslation } from 'react-i18next';
 import { AddRepoScreen } from '../../features/browse/screens/AddRepoScreen';
 import { updateCount } from '../../features/browse/pluginSections';
 import { BrowseScreen } from '../../features/browse/screens/BrowseScreen';
+import { CatalogueScreen } from '../../features/browse/screens/CatalogueScreen';
+import { GlobalSearchScreen } from '../../features/browse/screens/GlobalSearchScreen';
+import { OpenLinkScreen } from '../../features/browse/screens/OpenLinkScreen';
+import { WebViewScreen } from '../../features/browse/screens/WebViewScreen';
 import { PluginDetailsScreen } from '../../features/browse/screens/PluginDetailsScreen';
 import { ReposScreen } from '../../features/browse/screens/ReposScreen';
 import { SourceSettingsScreen } from '../../features/browse/screens/SourceSettingsScreen';
@@ -50,6 +54,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       },
       SeriesDetails: 'series',
       AddRepo: 'add-repo',
+      OpenLink: 'open',
       Reader: 'reader',
     },
   },
@@ -107,7 +112,7 @@ export function RootNavigator() {
     <NavigationContainer theme={navTheme} linking={linking}>
       <Stack.Navigator>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
-        <Stack.Screen name="SeriesDetails" component={SeriesDetailsScreen} options={{ title: t('details.title') }} />
+        <Stack.Screen name="SeriesDetails" component={SeriesDetailsScreen} options={{ title: '' }} />
         <Stack.Screen
           name="Reader"
           component={ReaderScreen}
@@ -118,6 +123,10 @@ export function RootNavigator() {
           component={AddRepoScreen}
           options={{ title: t('addRepo.title'), presentation: 'modal' }}
         />
+        <Stack.Screen name="Catalogue" component={CatalogueScreen} />
+        <Stack.Screen name="GlobalSearch" component={GlobalSearchScreen} options={{ title: t('globalSearch.title') }} />
+        <Stack.Screen name="WebView" component={WebViewScreen} />
+        <Stack.Screen name="OpenLink" component={OpenLinkScreen} options={{ title: t('openLink.title') }} />
         <Stack.Screen name="Repos" component={ReposScreen} options={{ title: t('repos.title') }} />
         <Stack.Screen name="PluginDetails" component={PluginDetailsScreen} />
         <Stack.Screen name="SourceSettings" component={SourceSettingsScreen} />

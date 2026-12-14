@@ -65,6 +65,7 @@ export const manga = sqliteTable('manga', {
   chapterSort: text('chapterSort', { mode: 'json' }),
   chapterFilter: text('chapterFilter', { mode: 'json' }),
   notes: text('notes'),
+  lastOpenedAt: integer('lastOpenedAt').notNull().default(0),
 });
 
 export const chapter = sqliteTable('chapter', {

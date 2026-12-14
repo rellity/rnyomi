@@ -7,7 +7,11 @@ import { ExpoBundleStore } from '../data/plugins/expoBundleStore';
 import { HttpClient } from '../data/plugins/host/http';
 import { PluginHost } from '../data/plugins/PluginHost';
 import { PluginManager } from '../data/plugins/PluginManager';
+import { LibraryStore } from '../data/library/LibraryStore';
 import { SettingsStore } from '../data/settings/SettingsStore';
+import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
+import { LibraryRefresher } from '../domain/library/LibraryRefresher';
+import { SeriesService } from '../domain/library/SeriesService';
 import type { Services } from '../features/shared/services';
 import { i18n } from '../i18n';
 
@@ -36,7 +40,12 @@ export function createServices(db: Database): Services {
     allowLocalHttp: __DEV__,
     refreshHours: () => settings.get('browse.repoRefreshHours'),
   });
-  return { settings, plugins };
+  const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb));
+  const library = new LibraryStore(db);
+  library.collectGarbage(); // DAT-04
+  const series = new SeriesService({ library, sources });
+  const refresher = new LibraryRefresher(series, () => settings.get('library.refresh.skipCompleted'));
+  return { settings, plugins, sources, library, series, refresher };
 }
 
 /**

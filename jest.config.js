@@ -29,6 +29,7 @@ const jsTransform = preset.transform['\\.[jt]sx?$'];
 
 module.exports = {
   preset: 'jest-expo',
+  setupFiles: [...(preset.setupFiles ?? []), '<rootDir>/jest.setup.js'],
   // The asm.js QuickJS build ships as .mjs only; run it through the same Babel transform.
   transform: { ...preset.transform, '\\.mjs$': jsTransform },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'node'],

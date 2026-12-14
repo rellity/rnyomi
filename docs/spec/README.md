@@ -52,3 +52,5 @@
 | **Read progress** | Per chapter: `read` flag plus `lastPageRead`. |
 | **Local source** | The built-in source that reads archives and image folders from device storage. `sourceId = "local"`. |
 | **Host** | The rnyomi app, as seen from inside a plugin. |
+
+Implementation progress, deviations and unverified items are tracked in [../STATUS.md](../STATUS.md).

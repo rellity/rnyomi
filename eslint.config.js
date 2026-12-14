@@ -75,4 +75,9 @@ module.exports = defineConfig([
     files: ['test-fixtures/plugins/**/*.js'],
     languageOptions: { sourceType: 'script', globals: { host: 'readonly', globalThis: 'readonly' } },
   },
+  {
+    files: ['jest.setup.js'],
+    languageOptions: { globals: { jest: 'readonly', require: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 ]);

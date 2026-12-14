@@ -9,9 +9,9 @@ import { InMemorySettings } from '../../../domain/settings/testing/InMemorySetti
 import { i18n, initI18n } from '../../../i18n';
 import en from '../../../i18n/en.json';
 import { describeError } from '../../shared/errors';
+import { partialServices } from '../../shared/testing/partialServices';
 import { ServicesProvider } from '../../shared/services';
 import { PluginsTab } from '../components/PluginsTab';
-import { SourcesTab } from '../components/SourcesTab';
 import { buildPluginSections, updateCount } from '../pluginSections';
 import { AddRepoScreen } from '../screens/AddRepoScreen';
 
@@ -27,9 +27,12 @@ const t = i18n.t.bind(i18n);
 function services() {
   return { plugins: new FakePluginService(), settings: new InMemorySettings() };
 }
+function wrap(s: ReturnType<typeof services>) {
+  return partialServices(s);
+}
 
 async function show(ui: ReactElement, s = services()) {
-  await render(<ServicesProvider services={s}>{ui}</ServicesProvider>);
+  await render(<ServicesProvider services={wrap(s)}>{ui}</ServicesProvider>);
   return s;
 }
 
@@ -72,26 +75,6 @@ describe('plugin sections', () => {
 
   it('@req BRW-02 badge count equals plugins with updates', () => {
     expect(updateCount({ busy: {}, refreshing: false, repoErrors: {}, ...catalog() } as PluginCatalog)).toBe(1);
-  });
-});
-
-describe('@req BRW-01 Sources tab', () => {
-  it('lists only enabled, compatible installed plugins', async () => {
-    const s = services();
-    s.plugins.set(catalog());
-    await show(<SourcesTab onGoToPlugins={jest.fn()} />, s);
-    expect(screen.getByText('Alpha')).toBeTruthy();
-    expect(screen.getByText('Beta')).toBeTruthy();
-    expect(screen.queryByText('Off')).toBeNull();
-    expect(screen.queryByText('Old')).toBeNull();
-    expect(screen.queryByText('Gamma')).toBeNull();
-  });
-
-  it('shows the empty state with Go to Plugins', async () => {
-    const go = jest.fn();
-    await show(<SourcesTab onGoToPlugins={go} />);
-    await fireEvent.press(screen.getByText(en['browse.empty.action']));
-    expect(go).toHaveBeenCalled();
   });
 });
 

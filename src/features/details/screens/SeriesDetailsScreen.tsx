@@ -1,20 +1,240 @@
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, RefreshControl, View } from 'react-native';
 
-import { Screen, Text } from '../../../ui/components';
-import { spacing } from '../../../ui/theme/tokens';
+import { displayChapters, formatNumber, previousInReadingOrder, resumeState } from '../../../domain/library/chapters';
+import type { Chapter, ChapterFilter, ChapterSort } from '../../../domain/library/types';
+import { Button, ErrorRow, Screen, Text, TextButton } from '../../../ui/components';
+import { Chip, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
+import { useTheme } from '../../../ui/theme/ThemeContext';
+import { radius, spacing } from '../../../ui/theme/tokens';
+import { describeError } from '../../shared/errors';
+import { ErrorState } from '../../shared/ErrorState';
 import type { RootScreenProps } from '../../shared/navigation';
+import { useServices, useSetting } from '../../shared/services';
+import { ChapterSheet } from '../components/ChapterSheet';
+import { useSeriesDetails } from '../useSeriesDetails';
 
-/** Deep-link target placeholder (rnyomi://series?source=…&url=…). Real screen in M2. */
-export function SeriesDetailsScreen({ route }: RootScreenProps<'SeriesDetails'>) {
+export function SeriesDetailsScreen(props: RootScreenProps<'SeriesDetails'>) {
+  const { series } = useServices();
+  const { mangaId, source, url } = props.route.params;
+  // Deep links carry (source, url); resolve to the one row for that pair (DAT-03).
+  const id = useMemo(() => mangaId ?? (source && url ? series.open(source, { url, title: url }) : null), [mangaId, source, url, series]);
+  if (id === null) return <Screen><ErrorState error={new Error('missing series')} /></Screen>;
+  return <Details {...props} mangaId={id} />;
+}
+
+function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'> & { mangaId: number }) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { library, sources, series: service } = useServices();
+  const [snack, setSnack] = useState<SnackbarMessage | null>(null);
+  const onNew = useCallback((n: number) => setSnack({ text: t('details.newChapters', { count: n }) }), [t]);
+  const { series, chapters, refresh, run } = useSeriesDetails(mangaId, !!route.params.fromLibrary, onNew);
+  const [globalSort, setGlobalSort] = useSetting('details.chapterSort');
+  const [globalFilter, setGlobalFilter] = useSetting('details.chapterFilter');
+  const [display] = useSetting('details.chapterDisplay');
+  const [sheet, setSheet] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  const sourceInfo = series ? sources.info(series.sourceId) : null;
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: selected.size ? t('details.selected', { count: selected.size }) : '',
+      headerRight: () =>
+        selected.size ? (
+          <TextButton label={t('common.cancel')} onPress={() => setSelected(new Set())} />
+        ) : (
+          <TextButton testID="chapter-sheet" label={t('details.chapterSheet')} onPress={() => setSheet(true)} />
+        ),
+    });
+  }, [navigation, selected.size, t]);
+
+  // DET-01: per-series settings override the global defaults.
+  const sort: ChapterSort = series?.chapterSort ?? globalSort;
+  const filter: ChapterFilter = series?.chapterFilter ?? globalFilter;
+  const list = useMemo(() => displayChapters(chapters, sort, filter), [chapters, sort, filter]);
+  const resume = useMemo(() => resumeState(chapters), [chapters]);
+
+  if (!series) return <Screen><ErrorState error={new Error('missing series')} /></Screen>;
+
+  const hasData = series.detailsFetchedAt > 0 || chapters.length > 0;
+  if (!hasData && refresh.status === 'error') {
+    return (
+      <Screen>
+        <ErrorState error={refresh.error} sourceName={sourceInfo?.name} onRetry={run} />
+      </Screen>
+    );
+  }
+
+  const toggleLibrary = async () => {
+    if (series.inLibrary) {
+      const downloaded = chapters.some((c) => c.downloaded);
+      const remove = () => library.setInLibrary([mangaId], false);
+      if (downloaded) {
+        Alert.alert(t('details.removeTitle'), t('details.removeDownloads'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('details.remove'), style: 'destructive', onPress: remove },
+        ]);
+      } else remove();
+      return;
+    }
+    const { duplicate } = await service.addToLibrary(mangaId);
+    if (duplicate) setSnack({ text: t('details.duplicate', { title: duplicate.title, source: duplicate.sourceName }) });
+  };
+
+  const openWeb = async () => {
+    try {
+      const u = await sources.get(series.sourceId).getWebUrl({ url: series.url });
+      if (u) navigation.navigate('WebView', { url: u, title: series.title });
+    } catch {
+      // No web URL: nothing to open.
+    }
+  };
+
+  const read = (c: Chapter) => navigation.navigate('Reader', { mangaId, chapterId: c.id });
+  const toggleSel = (c: Chapter) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(c.id)) n.delete(c.id);
+      else n.add(c.id);
+      return n;
+    });
+  const selList = chapters.filter((c) => selected.has(c.id));
+  const done = () => setSelected(new Set());
+
+  const fabLabel =
+    resume.kind === 'start'
+      ? t('details.start')
+      : resume.kind === 'again'
+        ? t('details.readAgain')
+        : resume.kind === 'resume'
+          ? t('details.resume', { name: resume.chapter.number >= 0 ? formatNumber(resume.chapter.number) : resume.chapter.name })
+          : null;
+
+  const header = (
+    <View>
+      <View style={{ flexDirection: 'row', padding: spacing.lg, gap: spacing.lg }}>
+        <View style={{ width: 110, height: 160, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
+          {series.coverUrl ? <Image source={{ uri: series.coverUrl }} style={{ width: 110, height: 160 }} /> : null}
+        </View>
+        <View style={{ flex: 1, gap: spacing.xs }}>
+          <Text variant="title" selectable>
+            {series.title}
+          </Text>
+          {series.author ? <Text muted>{series.author}</Text> : null}
+          {series.artist && series.artist !== series.author ? <Text muted>{series.artist}</Text> : null}
+          <Text variant="caption" muted>
+            {[t(`status.${series.status}`), sourceInfo?.name ?? series.sourceId, sourceInfo && !sourceInfo.available ? t('details.sourceMissing') : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
+        <Button testID="library-toggle" kind={series.inLibrary ? 'secondary' : 'primary'} label={series.inLibrary ? t('details.inLibrary') : t('details.addToLibrary')} onPress={toggleLibrary} />
+        {sourceInfo?.available ? <Button kind="secondary" label={t('common.openInWebView')} onPress={openWeb} /> : null}
+      </View>
+      {series.description ? (
+        <Pressable accessibilityRole="button" onPress={() => setExpanded((e) => !e)} style={{ padding: spacing.lg }}>
+          <Text numberOfLines={expanded ? undefined : 3}>{series.description}</Text>
+          <Text variant="caption" style={{ color: colors.primary }}>
+            {expanded ? t('details.less') : t('details.more')}
+          </Text>
+        </Pressable>
+      ) : null}
+      {series.genres.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
+          {series.genres.map((g) => (
+            <Chip key={g} label={g} onPress={() => navigation.navigate('Tabs', { screen: 'Library', params: { search: `genre:${g}` } })} />
+          ))}
+        </View>
+      ) : null}
+      {refresh.status === 'error' ? (
+        <ErrorRow
+          message={describeError(t, refresh.error, sourceInfo?.name).message}
+          actions={[
+            { label: t('common.retry'), onPress: run },
+            ...((refresh.error as { code?: string }).code === 'CHALLENGE' || (refresh.error as { code?: string }).code === 'LOGIN_REQUIRED'
+              ? [{ label: t('common.openInWebView'), onPress: openWeb }]
+              : []),
+          ]}
+        />
+      ) : null}
+      <Text variant="heading" style={{ padding: spacing.lg }}>
+        {t('details.chapters', { count: list.length })}
+      </Text>
+      {refresh.status === 'refreshing' && chapters.length === 0 ? <ActivityIndicator color={colors.primary} /> : null}
+    </View>
+  );
+
   return (
     <Screen>
-      <View style={{ padding: spacing.lg, gap: spacing.sm }}>
-        <Text muted>{t('details.placeholder')}</Text>
-        <Text selectable>source: {route.params.source}</Text>
-        <Text selectable>url: {route.params.url}</Text>
-      </View>
+      <FlatList
+        testID="chapter-list"
+        data={list}
+        keyExtractor={(c) => String(c.id)}
+        ListHeaderComponent={header}
+        refreshControl={<RefreshControl refreshing={refresh.status === 'refreshing' && chapters.length > 0} onRefresh={run} colors={[colors.primary]} />}
+        ListEmptyComponent={refresh.status === 'refreshing' ? undefined : <Text muted style={{ padding: spacing.lg }}>{t('details.noChapters')}</Text>}
+        renderItem={({ item: c }) => (
+          <Pressable
+            testID={`chapter-${c.id}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: selected.has(c.id) }}
+            onPress={() => (selected.size ? toggleSel(c) : read(c))}
+            onLongPress={() => toggleSel(c)}
+            style={{
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.md,
+              minHeight: 56,
+              backgroundColor: selected.has(c.id) ? colors.surfaceRaised : undefined,
+              opacity: c.read ? 0.55 : 1,
+            }}
+          >
+            <Text numberOfLines={1}>
+              {c.bookmark ? '★ ' : ''}
+              {display === 'number' && c.number >= 0 ? t('details.chapterN', { n: formatNumber(c.number) }) : c.name}
+            </Text>
+            <Text variant="caption" muted numberOfLines={1}>
+              {[c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : null, c.scanlator, !c.read && c.lastPageRead > 0 ? t('details.page', { n: c.lastPageRead + 1 }) : null, c.downloaded ? t('details.downloaded') : null, c.removedAt ? t('details.removedFromSource') : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </Pressable>
+        )}
+        contentContainerStyle={{ paddingBottom: 96 }}
+      />
+      {selected.size ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', padding: spacing.sm, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+          <TextButton testID="sel-read" label={t('details.markRead')} onPress={() => { library.setRead([...selected], true); done(); }} />
+          <TextButton testID="sel-unread" label={t('details.markUnread')} onPress={() => { library.setRead([...selected], false); done(); }} />
+          <TextButton testID="sel-bookmark" label={selList.every((c) => c.bookmark) ? t('details.unbookmark') : t('details.bookmark')} onPress={() => { library.setBookmark([...selected], !selList.every((c) => c.bookmark)); done(); }} />
+          {selected.size === 1 ? (
+            <TextButton testID="sel-previous" label={t('details.markPrevious')} onPress={() => { library.setRead(previousInReadingOrder(chapters, [...selected][0]!).map((c) => c.id), true); done(); }} />
+          ) : null}
+        </View>
+      ) : fabLabel && resume.kind !== 'none' ? (
+        <View style={{ position: 'absolute', right: spacing.lg, bottom: spacing.lg }}>
+          <Button testID="fab" label={fabLabel} onPress={() => read(resume.chapter)} />
+        </View>
+      ) : null}
+      <ChapterSheet
+        visible={sheet}
+        sort={sort}
+        filter={filter}
+        onClose={() => setSheet(false)}
+        onChange={(s, f) => library.setChapterSort(mangaId, s, f)}
+        onSetDefault={() => {
+          setGlobalSort(sort);
+          setGlobalFilter({ unread: filter.unread ?? 'ignore', downloaded: filter.downloaded ?? 'ignore', bookmarked: filter.bookmarked ?? 'ignore' });
+          library.setChapterSort(mangaId, null, null);
+          setSheet(false);
+        }}
+      />
+      <Snackbar message={snack} onHide={() => setSnack(null)} />
     </Screen>
   );
 }

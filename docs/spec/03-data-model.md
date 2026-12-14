@@ -77,6 +77,7 @@ One plugin may expose several sources (for example one per language).
 | chapterSort | TEXT NULL | JSON `{by, desc}`. NULL means the global default |
 | chapterFilter | TEXT NULL | JSON `{unread?, downloaded?, bookmarked?}` |
 | notes | TEXT NULL | Reserved |
+| lastOpenedAt | INTEGER NOT NULL DEFAULT 0 | Last time the series was opened from browse, search or a link. Used by DAT-04. Added in migration 0003 |
 
 Constraints and indexes: `UNIQUE(sourceId, url)`, `INDEX(inLibrary)`, `INDEX(title COLLATE NOCASE)`.
 

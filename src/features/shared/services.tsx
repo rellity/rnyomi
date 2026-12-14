@@ -1,6 +1,10 @@
-import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import type { LibraryRefresher } from '../../domain/library/LibraryRefresher';
+import type { SeriesService } from '../../domain/library/SeriesService';
+import type { LibraryRepository } from '../../domain/library/types';
 import type { PluginService } from '../../domain/plugins/types';
+import type { SourceGateway } from '../../domain/sources/SourceGateway';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
 import type { SettingsService } from '../../domain/settings/SettingsService';
 
@@ -12,6 +16,10 @@ import type { SettingsService } from '../../domain/settings/SettingsService';
 export interface Services {
   settings: SettingsService;
   plugins: PluginService;
+  sources: SourceGateway;
+  library: LibraryRepository;
+  series: SeriesService;
+  refresher: LibraryRefresher;
 }
 
 const ServicesContext = createContext<Services | null>(null);
@@ -35,4 +43,14 @@ export function useSetting<K extends SettingKey>(
   const value = useSyncExternalStore(subscribe, () => settings.get(key));
   const setValue = useCallback((v: SettingValue<K>) => settings.set(key, v), [settings, key]);
   return [value, setValue];
+}
+
+/**
+ * Re-render counter for stores whose queries return fresh objects. Bumps on
+ * every change notification; use it as a memo dependency.
+ */
+export function useStoreVersion(store: { subscribe(cb: () => void): () => void }): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => store.subscribe(() => setVersion((v) => v + 1)), [store]);
+  return version;
 }

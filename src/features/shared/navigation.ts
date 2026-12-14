@@ -5,7 +5,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { SettingSection } from '../../domain/settings/registry';
 
 export type TabParamList = {
-  Library: undefined;
+  /** `search` pre-fills the library search (genre chips, LIB-04). */
+  Library: { search?: string } | undefined;
   Browse: undefined;
   History: undefined;
   More: undefined;
@@ -13,8 +14,14 @@ export type TabParamList = {
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabParamList>;
-  /** Deep link: rnyomi://series?source=<id>&url=<enc> */
-  SeriesDetails: { source: string; url: string };
+  /** Deep link: rnyomi://series?source=<id>&url=<enc>. In-app navigation passes mangaId. */
+  SeriesDetails: { mangaId?: number; source?: string; url?: string; fromLibrary?: boolean };
+  Catalogue: { sourceId: string; mode?: 'popular' | 'latest'; query?: string };
+  GlobalSearch: { query?: string };
+  /** PLG-21 challenge / login flow and "Open in WebView". */
+  WebView: { url: string; title?: string };
+  /** ARC-06: rnyomi://open?url=<enc> or a pasted link. */
+  OpenLink: { url?: string };
   Reader: { mangaId?: number; chapterId?: number };
   /** Deep link: rnyomi://add-repo?url=<enc> */
   AddRepo: { url?: string };

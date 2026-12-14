@@ -1,0 +1,441 @@
+/**
+ * Series, chapters and library queries over SQLite (docs/spec/03-data-model.md,
+ * library.md, manga-details.md). Implements the domain LibraryRepository.
+ */
+import { parseChapterNumber } from '../../domain/library/chapters';
+import type {
+  Chapter,
+  ChapterFilter,
+  ChapterSort,
+  LibraryItem,
+  LibraryQuery,
+  LibraryRepository,
+  Series,
+  SyncResult,
+} from '../../domain/library/types';
+import type { TriState } from '../../domain/settings/registry';
+import type { ChapterInfo, MangaDetails, MangaRef, PublicationStatus } from '../../domain/sources/types';
+import type { Database, SqlParam } from '../db/driver';
+
+const STATUSES: PublicationStatus[] = ['unknown', 'ongoing', 'completed', 'hiatus', 'cancelled', 'licensed'];
+const statusCode = (s: PublicationStatus) => Math.max(0, STATUSES.indexOf(s));
+
+interface MangaRow {
+  id: number;
+  sourceId: string;
+  url: string;
+  title: string;
+  author: string | null;
+  artist: string | null;
+  description: string | null;
+  genres: string;
+  status: number;
+  coverUrl: string | null;
+  inLibrary: number;
+  dateAdded: number;
+  detailsFetchedAt: number;
+  lastRefreshedAt: number;
+  chapterSort: string | null;
+  chapterFilter: string | null;
+}
+
+interface ChapterRow {
+  id: number;
+  mangaId: number;
+  url: string;
+  name: string;
+  number: number;
+  volume: number;
+  scanlator: string | null;
+  uploadDate: number;
+  sourceOrder: number;
+  read: number;
+  bookmark: number;
+  lastPageRead: number;
+  pageCount: number;
+  dateFetched: number;
+  removedAt: number;
+  downloaded: number;
+}
+
+const parseJson = <T>(s: string | null, fallback: T): T => {
+  if (s === null) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const toSeries = (r: MangaRow): Series => ({
+  id: r.id,
+  sourceId: r.sourceId,
+  url: r.url,
+  title: r.title,
+  author: r.author,
+  artist: r.artist,
+  description: r.description,
+  genres: parseJson<string[]>(r.genres, []),
+  status: STATUSES[r.status] ?? 'unknown',
+  coverUrl: r.coverUrl,
+  inLibrary: !!r.inLibrary,
+  dateAdded: r.dateAdded,
+  detailsFetchedAt: r.detailsFetchedAt,
+  lastRefreshedAt: r.lastRefreshedAt,
+  chapterSort: parseJson<ChapterSort | null>(r.chapterSort, null),
+  chapterFilter: parseJson<ChapterFilter | null>(r.chapterFilter, null),
+});
+
+const toChapter = (r: ChapterRow): Chapter => ({
+  ...r,
+  read: !!r.read,
+  bookmark: !!r.bookmark,
+  downloaded: !!r.downloaded,
+});
+
+/** Lower-case and strip diacritics (LIB-04). */
+export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const CHAPTER_COLS = `c.id, c.mangaId, c.url, c.name, c.number, c.volume, c.scanlator, c.uploadDate, c.sourceOrder,
+  c.read, c.bookmark, c.lastPageRead, c.pageCount, c.dateFetched, c.removedAt,
+  (d.state = 'done') AS downloaded`;
+
+export class LibraryStore implements LibraryRepository {
+  private listeners = new Set<() => void>();
+  private batch = 0;
+  private dirty = false;
+
+  constructor(
+    private readonly db: Database,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private changed(): void {
+    if (this.batch > 0) {
+      this.dirty = true;
+      return;
+    }
+    this.listeners.forEach((l) => l());
+  }
+
+  private tx<T>(fn: () => T): T {
+    this.batch++;
+    try {
+      return this.db.transaction(fn);
+    } finally {
+      this.batch--;
+      if (this.batch === 0 && this.dirty) {
+        this.dirty = false;
+        this.listeners.forEach((l) => l());
+      }
+    }
+  }
+
+  // ---- series ----------------------------------------------------------------
+
+  upsertFromRef(sourceId: string, ref: MangaRef): number {
+    const existing = this.db.get<{ id: number }>('SELECT id FROM manga WHERE sourceId = ? AND url = ?', [sourceId, ref.url]);
+    if (existing) {
+      // Catalogue data must not overwrite fuller details already fetched.
+      this.db.run(
+        `UPDATE manga SET title = CASE WHEN detailsFetchedAt = 0 THEN ? ELSE title END,
+           coverUrl = CASE WHEN detailsFetchedAt = 0 OR coverUrl IS NULL THEN COALESCE(?, coverUrl) ELSE coverUrl END,
+           lastOpenedAt = ?
+         WHERE id = ?`,
+        [ref.title, ref.coverUrl ?? null, this.now(), existing.id],
+      );
+      return existing.id;
+    }
+    this.db.run('INSERT INTO manga (sourceId, url, title, coverUrl, lastOpenedAt) VALUES (?, ?, ?, ?, ?)', [
+      sourceId,
+      ref.url,
+      ref.title,
+      ref.coverUrl ?? null,
+      this.now(),
+    ]);
+    const id = this.db.get<{ id: number }>('SELECT last_insert_rowid() AS id')!.id;
+    this.changed();
+    return id;
+  }
+
+  /**
+   * DAT-04: removes series that are not in the library, have no history and no
+   * downloads, and were last opened or fetched more than `maxAgeMs` ago.
+   */
+  collectGarbage(maxAgeMs = 7 * 24 * 3_600_000): number {
+    const cutoff = this.now() - maxAgeMs;
+    const r = this.db.run(
+      `DELETE FROM manga WHERE inLibrary = 0
+         AND MAX(lastOpenedAt, detailsFetchedAt, lastRefreshedAt) < ?
+         AND NOT EXISTS (SELECT 1 FROM chapter c JOIN history h ON h.chapterId = c.id WHERE c.mangaId = manga.id)
+         AND NOT EXISTS (SELECT 1 FROM chapter c JOIN download d ON d.chapterId = c.id WHERE c.mangaId = manga.id)`,
+      [cutoff],
+    );
+    if (r.changes) this.changed();
+    return r.changes;
+  }
+
+  libraryUrls(sourceId: string): Set<string> {
+    return new Set(this.db.all<{ url: string }>('SELECT url FROM manga WHERE sourceId = ? AND inLibrary = 1', [sourceId]).map((r) => r.url));
+  }
+
+  private seriesWhere(where: string, args: SqlParam[]): Series | null {
+    const r = this.db.get<MangaRow>(
+      `SELECT id, sourceId, url, title, author, artist, description, genres, status, coverUrl, inLibrary, dateAdded,
+         detailsFetchedAt, lastRefreshedAt, chapterSort, chapterFilter FROM manga WHERE ${where}`,
+      args,
+    );
+    return r ? toSeries(r) : null;
+  }
+
+  getSeries(id: number): Series | null {
+    return this.seriesWhere('id = ?', [id]);
+  }
+
+  findSeries(sourceId: string, url: string): Series | null {
+    return this.seriesWhere('sourceId = ? AND url = ?', [sourceId, url]);
+  }
+
+  /** PLG-10: undefined keeps the stored value; empty string or array clears it. */
+  applyDetails(id: number, d: MangaDetails): void {
+    const sets: string[] = [];
+    const args: SqlParam[] = [];
+    const text = (col: string, v: string | undefined, nullable = true) => {
+      if (v === undefined) return;
+      if (v === '' && !nullable) return; // title cannot be cleared
+      sets.push(`${col} = ?`);
+      args.push(v === '' ? null : v);
+    };
+    text('title', d.title, false);
+    text('author', d.author);
+    text('artist', d.artist);
+    text('description', d.description);
+    text('coverUrl', d.coverUrl);
+    if (d.genres !== undefined) {
+      sets.push('genres = ?');
+      args.push(JSON.stringify(d.genres));
+    }
+    if (d.status !== undefined) {
+      sets.push('status = ?');
+      args.push(statusCode(d.status));
+    }
+    sets.push('detailsFetchedAt = ?');
+    args.push(this.now());
+    this.db.run(`UPDATE manga SET ${sets.join(', ')} WHERE id = ?`, [...args, id]);
+    this.changed();
+  }
+
+  setInLibrary(ids: number[], inLibrary: boolean): void {
+    this.tx(() => {
+      for (const id of ids) {
+        if (inLibrary) this.db.run('UPDATE manga SET inLibrary = 1, dateAdded = ? WHERE id = ? AND inLibrary = 0', [this.now(), id]);
+        else this.db.run('UPDATE manga SET inLibrary = 0 WHERE id = ?', [id]);
+      }
+      this.changed();
+    });
+  }
+
+  setChapterSort(id: number, sort: ChapterSort | null, filter: ChapterFilter | null): void {
+    this.db.run('UPDATE manga SET chapterSort = ?, chapterFilter = ? WHERE id = ?', [
+      sort ? JSON.stringify(sort) : null,
+      filter ? JSON.stringify(filter) : null,
+      id,
+    ]);
+    this.changed();
+  }
+
+  sameTitleElsewhere(id: number): { title: string; sourceName: string } | null {
+    return (
+      this.db.get<{ title: string; sourceName: string }>(
+        `SELECT m.title, s.name AS sourceName FROM manga m JOIN source s ON s.id = m.sourceId
+         JOIN manga me ON me.id = ? WHERE m.inLibrary = 1 AND m.id != me.id AND m.sourceId != me.sourceId
+           AND lower(m.title) = lower(me.title) LIMIT 1`,
+        [id],
+      ) ?? null
+    );
+  }
+
+  // ---- chapters --------------------------------------------------------------
+
+  getChapters(mangaId: number): Chapter[] {
+    return this.db
+      .all<ChapterRow>(
+        `SELECT ${CHAPTER_COLS} FROM chapter c LEFT JOIN download d ON d.chapterId = c.id
+         WHERE c.mangaId = ? ORDER BY c.sourceOrder`,
+        [mangaId],
+      )
+      .map(toChapter);
+  }
+
+  /** DAT-06 and DAT-07. */
+  syncChapters(mangaId: number, list: ChapterInfo[]): SyncResult {
+    const now = this.now();
+    return this.tx(() => {
+      const stored = new Map(
+        this.db
+          .all<{ id: number; url: string; read: number; number: number; removedAt: number; keep: number }>(
+            `SELECT c.id, c.url, c.read, c.number, c.removedAt,
+               (EXISTS (SELECT 1 FROM download d WHERE d.chapterId = c.id) OR EXISTS (SELECT 1 FROM history h WHERE h.chapterId = c.id)) AS keep
+             FROM chapter c WHERE c.mangaId = ?`,
+            [mangaId],
+          )
+          .map((r) => [r.url, r]),
+      );
+      const seen = new Set<string>();
+      const added: number[] = [];
+      let updated = 0;
+      const pending: { info: ChapterInfo; order: number; number: number }[] = [];
+
+      list.forEach((info, i) => {
+        if (seen.has(info.url)) return;
+        seen.add(info.url);
+        const number = info.number ?? parseChapterNumber(info.name);
+        const s = stored.get(info.url);
+        if (s) {
+          this.db.run(
+            `UPDATE chapter SET name = ?, number = ?, volume = ?, scanlator = ?, uploadDate = ?, sourceOrder = ?, removedAt = 0 WHERE id = ?`,
+            [info.name, number, info.volume ?? -1, info.scanlator ?? null, info.uploadDate ?? 0, i, s.id],
+          );
+          updated++;
+        } else {
+          pending.push({ info, order: i, number });
+        }
+      });
+
+      // Step 3: soft-remove chapters that disappeared, before inserting, so DAT-07 can see them.
+      let removed = 0;
+      const readRemovedNumbers = new Set<number>();
+      for (const s of stored.values()) {
+        if (seen.has(s.url)) continue;
+        if (s.keep || s.removedAt) {
+          if (!s.removedAt) this.db.run('UPDATE chapter SET removedAt = ? WHERE id = ?', [now, s.id]);
+        } else {
+          this.db.run('DELETE FROM chapter WHERE id = ?', [s.id]);
+        }
+        if (!s.removedAt) removed++;
+        if (s.read && s.number >= 0) readRemovedNumbers.add(s.number);
+      }
+
+      for (const { info, order, number } of pending) {
+        const read = number >= 0 && readRemovedNumbers.has(number) ? 1 : 0; // DAT-07
+        this.db.run(
+          `INSERT INTO chapter (mangaId, url, name, number, volume, scanlator, uploadDate, sourceOrder, read, dateFetched)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [mangaId, info.url, info.name, number, info.volume ?? -1, info.scanlator ?? null, info.uploadDate ?? 0, order, read, now],
+        );
+        added.push(this.db.get<{ id: number }>('SELECT last_insert_rowid() AS id')!.id);
+      }
+      this.db.run('UPDATE manga SET lastRefreshedAt = ? WHERE id = ?', [now, mangaId]);
+      this.changed();
+      return { added, updated, removed };
+    });
+  }
+
+  setRead(chapterIds: number[], read: boolean): void {
+    this.tx(() => {
+      for (const id of chapterIds) {
+        this.db.run(`UPDATE chapter SET read = ?${read ? '' : ', lastPageRead = 0'} WHERE id = ?`, [read ? 1 : 0, id]);
+      }
+      this.changed();
+    });
+  }
+
+  setBookmark(chapterIds: number[], bookmark: boolean): void {
+    this.tx(() => {
+      for (const id of chapterIds) this.db.run('UPDATE chapter SET bookmark = ? WHERE id = ?', [bookmark ? 1 : 0, id]);
+      this.changed();
+    });
+  }
+
+  setSeriesRead(mangaIds: number[], read: boolean): void {
+    this.tx(() => {
+      for (const id of mangaIds) {
+        this.db.run(`UPDATE chapter SET read = ?${read ? '' : ', lastPageRead = 0'} WHERE mangaId = ? AND removedAt = 0`, [read ? 1 : 0, id]);
+      }
+      this.changed();
+    });
+  }
+
+  // ---- library ------------------------------------------------------------------
+
+  librarySources(): { id: string; name: string }[] {
+    return this.db.all<{ id: string; name: string }>(
+      'SELECT DISTINCT s.id, s.name FROM manga m JOIN source s ON s.id = m.sourceId WHERE m.inLibrary = 1 ORDER BY s.name COLLATE NOCASE',
+    );
+  }
+
+  library(q: LibraryQuery): LibraryItem[] {
+    const rows = this.db.all<Omit<LibraryItem, 'genres' | 'status' | 'sourceMissing'> & { genres: string; status: number; pluginId: string | null }>(
+      `SELECT m.id, m.sourceId, s.name AS sourceName, s.pluginId, m.url, m.title, m.author, m.artist, m.genres, m.status,
+         m.coverUrl, m.dateAdded,
+         COUNT(c.id) AS totalChapters,
+         COALESCE(SUM(c.read = 0), 0) AS unreadCount,
+         COALESCE(SUM(d.state = 'done'), 0) AS downloadedCount,
+         COALESCE(SUM(c.bookmark = 1), 0) AS bookmarkedCount,
+         COALESCE(SUM(c.read = 1 OR c.lastPageRead > 0), 0) AS startedCount,
+         COALESCE(MAX(h.lastReadAt), 0) AS lastReadAt,
+         COALESCE(MAX(c.dateFetched), 0) AS latestChapterAt
+       FROM manga m
+       JOIN source s ON s.id = m.sourceId
+       LEFT JOIN chapter c ON c.mangaId = m.id AND c.removedAt = 0
+       LEFT JOIN download d ON d.chapterId = c.id
+       LEFT JOIN history h ON h.chapterId = c.id
+       WHERE m.inLibrary = 1
+       GROUP BY m.id`,
+    );
+    let items: LibraryItem[] = rows.map(({ pluginId, genres, status, ...r }) => ({
+      ...r,
+      genres: parseJson<string[]>(genres, []),
+      status: STATUSES[status] ?? 'unknown',
+      sourceMissing: r.sourceId !== 'local' && pluginId === null,
+    }));
+
+    const tri = (state: TriState, value: boolean) => (state === 'ignore' ? true : state === 'include' ? value : !value);
+    const f = q.filter;
+    items = items.filter(
+      (i) =>
+        tri(f.downloaded, i.downloadedCount > 0) &&
+        tri(f.unread, i.unreadCount > 0) &&
+        tri(f.started, i.startedCount > 0) &&
+        tri(f.bookmarked, i.bookmarkedCount > 0) &&
+        tri(f.completed, i.status === 'completed') &&
+        (q.sources.length === 0 || q.sources.includes(i.sourceId)),
+    );
+
+    const search = q.search.trim();
+    if (search) {
+      const genre = /^genre:(.+)$/i.exec(search);
+      if (genre) {
+        const want = fold(genre[1]!.trim());
+        items = items.filter((i) => i.genres.some((g) => fold(g) === want));
+      } else {
+        const needle = fold(search);
+        items = items.filter((i) =>
+          [i.title, i.author ?? '', i.artist ?? '', i.sourceName, ...i.genres].some((v) => fold(v).includes(needle)),
+        );
+      }
+    }
+
+    const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+    const key = (i: LibraryItem): number =>
+      ({
+        title: 0,
+        totalChapters: i.totalChapters,
+        unreadCount: i.unreadCount,
+        lastRead: i.lastReadAt,
+        latestChapter: i.latestChapterAt,
+        dateAdded: i.dateAdded,
+      })[q.sort.by];
+    const dir = q.sort.desc ? -1 : 1;
+    // LIB-02: ties by title, then id; title sort itself honours direction.
+    return items.sort((a, b) => {
+      if (q.sort.by === 'title') return dir * (collator.compare(a.title, b.title) || a.id - b.id);
+      return dir * (key(a) - key(b)) || collator.compare(a.title, b.title) || a.id - b.id;
+    });
+  }
+}

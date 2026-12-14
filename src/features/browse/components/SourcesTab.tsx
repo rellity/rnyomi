@@ -1,40 +1,69 @@
+import { useNavigation } from '@react-navigation/native';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SectionList } from 'react-native';
+import { Alert, SectionList } from 'react-native';
 
-import { EmptyState, ListRow, SectionHeader } from '../../../ui/components';
-import { usePluginCatalog } from '../usePlugins';
+import type { SourceEntry } from '../../../domain/sources/SourceGateway';
+import { deviceLocale } from '../../../i18n';
+import { EmptyState, ListRow, SectionHeader, TextButton } from '../../../ui/components';
+import { useServices } from '../../shared/services';
+import { useVisibleSources } from '../useSources';
 
-/**
- * Sources from enabled, compatible plugins (BRW-01). The catalogue screens,
- * pinning and recently used arrive in M2.
- */
+/** Sources tab (browse.md): Pinned, Recently used (5), then All by language. */
 export function SourcesTab({ onGoToPlugins }: { onGoToPlugins: () => void }) {
   const { t } = useTranslation();
-  const catalog = usePluginCatalog();
-  const sections = useMemo(() => {
-    const byPlugin = catalog.rows
-      .filter((r) => r.kind === 'installed' && r.plugin.enabled && r.plugin.status === 'ok')
-      .map((r) => (r.kind === 'installed' ? r.plugin : null)!)
-      .filter((p) => p.sourceIds.length > 0);
-    return byPlugin.length ? [{ title: t('sources.all'), data: byPlugin }] : [];
-  }, [catalog, t]);
+  const navigation = useNavigation();
+  const { sources } = useServices();
+  const device = deviceLocale().split('-')[0] ?? 'en';
+  const visible = useVisibleSources(deviceLocale());
 
-  if (sections.length === 0) {
+  const sections = useMemo(() => {
+    const out: { key: string; title: string; data: SourceEntry[] }[] = [];
+    const pinned = visible.filter((s) => s.pinned);
+    if (pinned.length) out.push({ key: 'pinned', title: t('sources.pinned'), data: pinned });
+    const recent = visible.filter((s) => s.lastUsedAt > 0 && !s.pinned).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 5);
+    if (recent.length) out.push({ key: 'recent', title: t('sources.recent'), data: recent });
+    const byLang = new Map<string, SourceEntry[]>();
+    for (const s of visible) byLang.set(s.lang, [...(byLang.get(s.lang) ?? []), s]);
+    const rank = (l: string) => (l.split('-')[0] === device ? 0 : l === 'multi' ? 1 : 2);
+    for (const [lang, list] of [...byLang].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))) {
+      out.push({ key: `lang-${lang}`, title: lang === 'local' ? t('sources.local') : lang, data: list });
+    }
+    return out;
+  }, [visible, device, t]);
+
+  if (visible.length === 0) {
     return (
-      <EmptyState
-        title={t('browse.empty.title')}
-        message={t('browse.empty.message')}
-        action={{ label: t('browse.empty.action'), onPress: onGoToPlugins }}
-      />
+      <EmptyState title={t('browse.empty.title')} message={t('browse.empty.message')} action={{ label: t('browse.empty.action'), onPress: onGoToPlugins }} />
     );
   }
+
+  const menu = (s: SourceEntry) =>
+    Alert.alert(s.name, undefined, [
+      { text: s.pinned ? t('sources.unpin') : t('sources.pin'), onPress: () => sources.setPinned(s.id, !s.pinned) },
+      ...(s.pluginId ? [{ text: t('sources.settings'), onPress: () => navigation.navigate('SourceSettings', { sourceId: s.id, title: s.name }) }] : []),
+      { text: t('common.cancel'), style: 'cancel' as const },
+    ]);
+
   return (
     <SectionList
       sections={sections}
-      keyExtractor={(p) => p.id}
+      keyExtractor={(s, i) => `${s.id}-${i}`}
       renderSectionHeader={({ section }) => <SectionHeader title={section.title} />}
-      renderItem={({ item }) => <ListRow title={item.name} subtitle={item.lang} />}
+      renderItem={({ item }) => (
+        <ListRow
+          testID={`source-${item.id}`}
+          title={item.name}
+          subtitle={item.lang}
+          onPress={() => navigation.navigate('Catalogue', { sourceId: item.id })}
+          onLongPress={() => menu(item)}
+          trailing={
+            item.supportsLatest ? (
+              <TextButton label={t('catalogue.latest')} onPress={() => navigation.navigate('Catalogue', { sourceId: item.id, mode: 'latest' })} />
+            ) : null
+          }
+        />
+      )}
       stickySectionHeadersEnabled={false}
     />
   );

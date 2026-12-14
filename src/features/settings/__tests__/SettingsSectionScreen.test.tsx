@@ -6,6 +6,7 @@ import { FakePluginService } from '../../../domain/plugins/testing/FakePluginSer
 import { InMemorySettings } from '../../../domain/settings/testing/InMemorySettings';
 import { initI18n } from '../../../i18n';
 import en from '../../../i18n/en.json';
+import { partialServices } from '../../shared/testing/partialServices';
 import { ServicesProvider, useSetting } from '../../shared/services';
 import { SettingsSectionScreen } from '../screens/SettingsSectionScreen';
 
@@ -19,7 +20,7 @@ async function setup(section: 'reader' | 'general' = 'reader') {
     navigation,
   } as unknown as Parameters<typeof SettingsSectionScreen>[0];
   await render(
-    <ServicesProvider services={{ plugins: new FakePluginService(), settings: store }}>
+    <ServicesProvider services={partialServices({ plugins: new FakePluginService(), settings: store })}>
       <SettingsSectionScreen {...props} />
     </ServicesProvider>,
   );
@@ -35,7 +36,7 @@ describe('@req SET-02 live settings', () => {
   it('useSetting re-renders in the same act() as the write', async () => {
     const store = new InMemorySettings();
     await render(
-      <ServicesProvider services={{ plugins: new FakePluginService(), settings: store }}>
+      <ServicesProvider services={partialServices({ plugins: new FakePluginService(), settings: store })}>
         <Probe />
       </ServicesProvider>,
     );
