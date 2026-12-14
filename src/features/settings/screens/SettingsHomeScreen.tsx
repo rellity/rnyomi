@@ -16,6 +16,12 @@ export function SettingsHomeScreen({ navigation }: RootScreenProps<'Settings'>) 
           onPress={() => navigation.navigate('SettingsSection', { section })}
         />
       ))}
+      <ListRow
+        testID="settings-logs"
+        title={t('logs.title')}
+        subtitle={t('logs.subtitle')}
+        onPress={() => navigation.navigate('Logs')}
+      />
     </Screen>
   );
 }

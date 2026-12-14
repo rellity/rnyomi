@@ -1,11 +1,19 @@
 package dev.rnyomi.nativeext
 
+import android.app.Application
 import android.content.Context
 import android.view.KeyEvent
+import expo.modules.core.interfaces.ApplicationLifecycleListener
 import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityHandler
 
 class RnyomiNativePackage : Package {
+  /** Crash logging starts with the application, before any JS or extension code runs. */
+  override fun createApplicationLifecycleListeners(context: Context?): List<ApplicationLifecycleListener> =
+    listOf(object : ApplicationLifecycleListener {
+      override fun onCreate(application: Application) = Logs.install(application)
+    })
+
   override fun createReactActivityHandlers(activityContext: Context?): List<ReactActivityHandler> =
     listOf(VolumeKeyHandler())
 }

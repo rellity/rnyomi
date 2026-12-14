@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import type { LogService } from '../../domain/logs/types';
 import type { Downloader } from '../../domain/downloads/Downloader';
 import type { DownloadRepository } from '../../domain/downloads/types';
 import type { LocalSource } from '../../domain/local/LocalSource';
@@ -40,6 +41,8 @@ export interface Services {
   device?: ReaderDevice;
   /** System folder picker (SAF) for downloads.location and local.folders. */
   folders?: { pick(): Promise<string | null>; label(path: string): string };
+  /** Settings → Logs (SET-04); absent where the native module isn't built in. */
+  logs?: LogService;
   /** Background-work holder (DL-02, LIB-09); absent in some tests. */
   work?: { busy(): boolean; untilIdle(): Promise<void> };
 }

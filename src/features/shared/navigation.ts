@@ -31,6 +31,7 @@ export type RootStackParamList = {
   Settings: undefined;
   SettingsSection: { section: SettingSection };
   About: undefined;
+  Logs: undefined;
   DownloadQueue: undefined;
 };
 

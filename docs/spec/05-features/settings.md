@@ -6,6 +6,12 @@ This document lists every user-visible preference in v1, with its storage key, t
 - **SET-01** Every setting MUST have a typed definition in `src/domain/settings/registry.ts` (in `domain/` so that feature screens can use it under ARC-01) (key, type, default, allowed range or options). Reading a key that is not set returns the default. Writing a value that fails validation is rejected.
 - **SET-02** Setting changes MUST be observable. Screens subscribed to a key re-render within one frame of the change.
 - **SET-03** *Reset to defaults* (per section) deletes that section's keys from `setting` after confirmation.
+- **SET-04** *Logs*, the last entry on the Settings screen, shows three logs kept on the device. Each can be copied or shared as one report, and cleared:
+  - **Last crash:** the stack trace of the last uncaught exception (Kotlin or JS). It is written to `files/logs/crash.txt` before the process exits.
+  - **rnyomi log:** JS `console.error`/`warn` output, fatal JS errors and native errors, in `files/logs/app.log` (rotated at 256 KB).
+  - **Android log:** Android's system log (logcat) lines for rnyomi's own processes. This includes Mihon extension failures with their stack traces.
+
+  The screen shows the last 400 lines of the selected log.
 
 ## Screen structure (More → Settings)
 

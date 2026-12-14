@@ -178,6 +178,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | SET-01 | Every key used in code exists in the registry (static check); invalid values rejected | U |
 | SET-02 | Changing a setting re-renders subscribers within one frame | C |
 | SET-03 | Section reset restores defaults after confirmation | C |
+| SET-04 | JS errors reach the device log; the Logs screen shows crash, app and Android logs, copies all and clears | U, C |
 
 ## Non-functional
 | ID | Criterion | Levels |

@@ -195,7 +195,7 @@ object SourceBridge {
     throw MihonException("TIMEOUT", e.message ?: "timeout", e)
   } catch (e: IOException) {
     val msg = e.message.orEmpty()
-    // Mihon's Cloudflare interceptor isn't included yet; surface challenges as such.
+    // The Cloudflare interceptor gave up (e.g. an interactive challenge); surface it as such.
     if (msg.contains("cloudflare", ignoreCase = true)) throw MihonException("CHALLENGE", msg, e)
     throw MihonException("NETWORK", msg.ifEmpty { e.javaClass.simpleName }, e)
   } catch (e: NoClassDefFoundError) {

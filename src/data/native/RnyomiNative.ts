@@ -1,5 +1,7 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 
+import type { DeviceLogs } from '../../domain/logs/types';
+
 /** State of the background-work notification (DL-02, LIB-09). */
 export interface WorkNotice {
   title: string;
@@ -25,6 +27,7 @@ export interface ImageSlice {
   height: number;
 }
 
+
 /** The Kotlin module in modules/rnyomi-native. */
 export interface RnyomiNativeModule {
   startWork(state: WorkNotice): boolean;
@@ -38,6 +41,10 @@ export interface RnyomiNativeModule {
   sliceImage(uri: string, outDir: string, maxSide: number): Promise<ImageSlice[]>;
   descrambleImage(uri: string, outUri: string, cols: number, rows: number, order: number[]): Promise<string>;
   getInitialShare(): string | null;
+  /** On-device logs (SET-04). */
+  appendLog(level: string, message: string): void;
+  readLogs(): Promise<DeviceLogs>;
+  clearLogs(): Promise<void>;
   addListener(event: 'onWorkAction', fn: (e: { id: string }) => void): EventSubscription;
   addListener(event: 'onVolumeKey', fn: (e: { key: 'up' | 'down' }) => void): EventSubscription;
   addListener(event: 'onShare', fn: (e: { url: string }) => void): EventSubscription;

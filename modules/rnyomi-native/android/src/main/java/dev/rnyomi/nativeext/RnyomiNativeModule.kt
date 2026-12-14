@@ -25,7 +25,10 @@ class RnyomiNativeModule : Module() {
 
     Events("onWorkAction", "onVolumeKey", "onShare")
 
-    OnCreate { Bridge.module = this@RnyomiNativeModule }
+    OnCreate {
+      Bridge.module = this@RnyomiNativeModule
+      appContext.reactContext?.let { Logs.install(it) }
+    }
 
     OnDestroy {
       if (Bridge.module === this@RnyomiNativeModule) Bridge.module = null
@@ -47,6 +50,11 @@ class RnyomiNativeModule : Module() {
     Function("stopWork") { Work.stop(context) }
     Function("isWorkRunning") { Work.running }
     Function("setWorkChannelName") { name: String -> WorkNotifications.channelName = name }
+
+    // ---- logs (SET-04) ----
+    Function("appendLog") { level: String, message: String -> Logs.append(level, message) }
+    AsyncFunction("readLogs") { Logs.read() }
+    AsyncFunction("clearLogs") { Logs.clear() }
 
     // ---- reader ----
     Function("setVolumeKeysEnabled") { enabled: Boolean -> Bridge.volumeKeysEnabled = enabled }

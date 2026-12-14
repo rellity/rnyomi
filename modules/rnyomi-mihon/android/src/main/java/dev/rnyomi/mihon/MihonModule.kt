@@ -1,6 +1,7 @@
 package dev.rnyomi.mihon
 
 import android.content.Context
+import android.util.Log
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
@@ -8,10 +9,13 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import okhttp3.Request
 import java.io.File
 
 /** JS entry point ("RnyomiMihon"): install/list/uninstall extensions and call their sources. */
+private const val TAG = "rnyomi-mihon"
+
 class MihonModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.AppContextLost()
@@ -22,7 +26,14 @@ class MihonModule : Module() {
       ExtensionStore.init(context)
       block()
     } catch (e: MihonException) {
+      // Shown in Settings → Logs (system log), with the extension's own stack trace.
+      Log.w(TAG, "${e.code}: ${e.message}", e.cause ?: e)
       throw CodedException(e.code, e.message, e)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      Log.e(TAG, "Unexpected failure", e)
+      throw CodedException("PLUGIN_ERROR", "${e.javaClass.simpleName}: ${e.message}", e)
     }
   }
 

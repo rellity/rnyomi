@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 
+import type { LogService } from '../domain/logs/types';
 import type { Database } from '../data/db/driver';
 import { openExpoDriver } from '../data/db/expoDriver';
 import { checkpoint, DB_NAME, initDatabase } from '../data/db/openDatabase';
@@ -157,7 +158,7 @@ export function createServices(db: Database): Services {
     texts,
     app: appVisibility,
   });
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, device: new ExpoReaderDevice(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**
@@ -195,4 +196,10 @@ function bootFresh(): BootResult {
     }
     return { status: 'failed', error, dbPath };
   }
+}
+
+/** Settings → Logs over the native module (SET-04). */
+function logService(): LogService | undefined {
+  const m = rnyomiNative();
+  return m ? { read: () => m.readLogs(), clear: () => m.clearLogs() } : undefined;
 }

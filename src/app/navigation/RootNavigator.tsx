@@ -30,6 +30,8 @@ import { AboutScreen } from '../../features/more/screens/AboutScreen';
 import { MoreScreen } from '../../features/more/screens/MoreScreen';
 import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
 import { SettingsHomeScreen } from '../../features/settings/screens/SettingsHomeScreen';
+import { LogsScreen } from '../../features/settings/screens/LogsScreen';
+import { ScreenErrorBoundary } from '../../features/shared/ScreenErrorBoundary';
 import { SettingsSectionScreen } from '../../features/settings/screens/SettingsSectionScreen';
 import type { RootStackParamList, TabParamList } from '../../features/shared/navigation';
 import { useSetting } from '../../features/shared/services';
@@ -74,6 +76,7 @@ function Tabs() {
   return (
     <Tab.Navigator
       initialRouteName={initialRouteName}
+      screenLayout={({ children, route }) => <ScreenErrorBoundary name={route.name}>{children}</ScreenErrorBoundary>}
       screenOptions={({ route }) => ({
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.tabInactive,
@@ -115,7 +118,13 @@ export function RootNavigator() {
 
   return (
     <NavigationContainer theme={navTheme} linking={appLinking}>
-      <Stack.Navigator>
+      <Stack.Navigator
+        screenLayout={({ children, route, navigation }) => (
+          <ScreenErrorBoundary name={route.name} onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}>
+            {children}
+          </ScreenErrorBoundary>
+        )}
+      >
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
         <Stack.Screen name="SeriesDetails" component={SeriesDetailsScreen} options={{ title: '' }} />
         <Stack.Screen
@@ -139,6 +148,7 @@ export function RootNavigator() {
         <Stack.Screen name="Settings" component={SettingsHomeScreen} options={{ title: t('settings.title') }} />
         <Stack.Screen name="SettingsSection" component={SettingsSectionScreen} />
         <Stack.Screen name="About" component={AboutScreen} options={{ title: t('more.about') }} />
+        <Stack.Screen name="Logs" component={LogsScreen} options={{ title: t('logs.title') }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
