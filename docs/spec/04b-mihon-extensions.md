@@ -45,8 +45,7 @@ rnyomi runs Mihon/Tachiyomi extension APKs next to its own JS plugins ([04](04-p
 
 ## 3b. Extensions installed on the device
 - **MHN-09** Extensions installed on the device as apps (for example through Mihon) are found by their `tachiyomi.extension` feature. This needs the `QUERY_ALL_PACKAGES` permission, as in Mihon.
-  - A shared extension loads when one of its signing certificates matches the key of a Mihon repo the user added, or a key the user trusted. It is then listed as installed, linked to the repo that lists its package when there is one.
-  - Any other shared extension is listed under problems as "unknown signing key", with a **Trust** action. Trusting it remembers the key and loads every extension signed with it.
+  - Every shared extension loads, whatever key signed it: the owner chose that having installed it on the device is trust enough (Mihon asks instead). It is listed as installed, linked to the repo that lists its package when there is one, so updates show.
   - When rnyomi's own copy and a shared one both exist, the higher `versionCode` wins; on a tie, the shared one wins (Mihon's rule). Installing from a repo is refused if the shared app is newer or signed with a different key.
   - Uninstalling a shared extension opens Android's uninstall dialog. The extension disappears from rnyomi once it is gone (checked at startup, on pull-to-refresh and when repos change); library data is kept (DAT-02).
 

@@ -147,15 +147,6 @@ export function PluginsTab() {
         />
       );
     }
-    if (row.kind === "incompatible" && row.reason === "untrusted") {
-      return (
-        <TextButton
-          testID={`trust-${id}`}
-          label={t("plugins.trust")}
-          onPress={() => run(plugins.trust(id), row.listing.name)}
-        />
-      );
-    }
     if (row.kind === "available") {
       return (
         <TextButton

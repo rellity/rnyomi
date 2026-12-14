@@ -1,4 +1,4 @@
-import type { NativeExtension, NativeFilter, NativeUntrusted, RnyomiMihonModule } from '../MihonNative';
+import type { NativeExtension, NativeFilter, RnyomiMihonModule } from '../MihonNative';
 
 /** In-memory stand-in for the Kotlin module, for tests. */
 export class FakeMihonNative implements RnyomiMihonModule {
@@ -6,10 +6,8 @@ export class FakeMihonNative implements RnyomiMihonModule {
   calls: { fn: string; args: unknown[] }[] = [];
   extensions = new Map<string, NativeExtension>();
   failed: { pkg: string; name: string; versionName: string; error: string; shared: boolean }[] = [];
-  /** Extensions installed on the device as apps (shared); they load when their key is trusted. */
+  /** Extensions installed on the device as apps (shared); they all load. */
   device = new Map<string, NativeExtension>();
-  repoKeys: string[] = [];
-  userKeys: string[] = [];
   /** Next install result (or error, with `code`). */
   nextInstall: NativeExtension | { code: string; message: string } | null = null;
   filterList: NativeFilter[] = [];
@@ -24,25 +22,9 @@ export class FakeMihonNative implements RnyomiMihonModule {
   }
 
   async installed() {
-    const trusted = new Set([...this.repoKeys, ...this.userKeys]);
     const loaded = [...this.extensions.values()];
-    const untrusted: NativeUntrusted[] = [];
-    for (const e of this.device.values()) {
-      if (this.extensions.has(e.pkg)) continue;
-      if (e.signatures.some((k) => trusted.has(k))) loaded.push({ ...e, shared: true });
-      else untrusted.push({ pkg: e.pkg, name: e.name, versionName: e.versionName, versionCode: e.versionCode, lib: e.lib, signature: e.signatures[0] ?? '' });
-    }
-    return { loaded, failed: this.failed, untrusted };
-  }
-
-  async setRepoKeys(keys: string[]) {
-    this.calls.push({ fn: 'setRepoKeys', args: [keys] });
-    this.repoKeys = keys;
-  }
-
-  async trust(key: string) {
-    this.calls.push({ fn: 'trust', args: [key] });
-    this.userKeys.push(key);
+    for (const e of this.device.values()) if (!this.extensions.has(e.pkg)) loaded.push({ ...e, shared: true });
+    return { loaded, failed: this.failed };
   }
 
   async rescan() {

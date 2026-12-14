@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Mihon extensions available to rnyomi, from two places (rules follow Mihon's ExtensionLoader):
  * - private: APKs installed by rnyomi in filesDir/exts/<pkg>.ext (read-only, as Android 14+
  *   refuses writable dex files), verified against the repo's key at install time;
- * - shared: extensions installed on the device as apps (e.g. by Mihon). These load only when
- *   signed with a trusted key: a repo's key (set from JS) or one the user trusted.
+ * - shared: extensions installed on the device as apps (e.g. by Mihon). The owner chose to
+ *   trust these all: being installed on the device is the trust decision (MHN-09).
  * When both exist the higher versionCode wins; on a tie the shared one, as in Mihon.
  */
 object ExtensionStore {
@@ -34,9 +34,6 @@ object ExtensionStore {
   private const val META_CONTENT_WARNING = "tachiyomix.contentWarning"
   private const val META_NSFW_LEGACY = "tachiyomi.extension.nsfw"
   private const val SUFFIX = "ext"
-  private const val PREFS = "rnyomi_mihon"
-  private const val KEY_REPO_KEYS = "repoKeys"
-  private const val KEY_USER_KEYS = "userKeys"
   val SUPPORTED_LIB_VERSIONS = listOf(1.6)
 
   class Loaded(
@@ -54,13 +51,9 @@ object ExtensionStore {
 
   class Failed(val pkg: String, val name: String, val versionName: String, val reason: String, val shared: Boolean)
 
-  /** A shared extension whose signing key isn't trusted yet. */
-  class Untrusted(val pkg: String, val name: String, val versionName: String, val versionCode: Long, val lib: Double?, val signature: String)
-
   private lateinit var app: Application
   private val loaded = ConcurrentHashMap<String, Loaded>()
   private val failed = ConcurrentHashMap<String, Failed>()
-  private val untrusted = ConcurrentHashMap<String, Untrusted>()
   private val sources = ConcurrentHashMap<Long, Source>()
   @Volatile private var scanned = false
 
@@ -74,28 +67,6 @@ object ExtensionStore {
 
   private fun fileFor(pkg: String) = File(dir(), "$pkg.$SUFFIX")
 
-  // ---- trust -------------------------------------------------------------------
-
-  private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-  private fun trustedKeys(): Set<String> =
-    prefs().getStringSet(KEY_REPO_KEYS, emptySet()).orEmpty() + prefs().getStringSet(KEY_USER_KEYS, emptySet()).orEmpty()
-
-  /** Signing keys of the user's repos; shared extensions signed with one of them load. */
-  @Synchronized
-  fun setRepoKeys(keys: List<String>) {
-    prefs().edit().putStringSet(KEY_REPO_KEYS, keys.map { it.lowercase() }.toSet()).apply()
-    rescan()
-  }
-
-  /** The user trusts a signing key seen on a shared extension. */
-  @Synchronized
-  fun trust(key: String) {
-    val keys = prefs().getStringSet(KEY_USER_KEYS, emptySet()).orEmpty() + key.lowercase()
-    prefs().edit().putStringSet(KEY_USER_KEYS, keys).apply()
-    rescan()
-  }
-
   // ---- discovery -------------------------------------------------------------------
 
   /** Loads every available extension once per process. */
@@ -106,14 +77,13 @@ object ExtensionStore {
     loadAll()
   }
 
-  /** Re-reads installed packages, e.g. after trust changed or an app was (un)installed. */
+  /** Re-reads installed packages, e.g. after an extension app was (un)installed. */
   @Synchronized
   fun rescan() {
     if (!scanned) return scan()
     loaded.values.forEach { e -> e.sources.forEach { sources.remove(it.id) } }
     loaded.clear()
     failed.clear()
-    untrusted.clear()
     loadAll()
   }
 
@@ -123,19 +93,13 @@ object ExtensionStore {
       if (f.canWrite()) f.setReadOnly()
       readPackage(f)?.let { it.packageName to (f to it) }
     }.toMap()
-    val trusted = trustedKeys()
     for (pkg in shared.keys + private.keys) {
       val s = shared[pkg]
       val p = private[pkg]
       if (p != null && (s == null || PackageInfoCompat.getLongVersionCode(p.second) > PackageInfoCompat.getLongVersionCode(s))) {
         load(p.second, p.first.absolutePath, shared = false)
       } else if (s != null) {
-        val sigs = signatures(s)
-        if (sigs.any { it in trusted }) {
-          load(s, s.applicationInfo?.sourceDir ?: continue, shared = true)
-        } else {
-          untrusted[pkg] = Untrusted(pkg, labelOf(s), s.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(s), libVersion(s), sigs.lastOrNull().orEmpty())
-        }
+        load(s, s.applicationInfo?.sourceDir ?: continue, shared = true)
       }
     }
   }
@@ -156,9 +120,9 @@ object ExtensionStore {
     return all.filter { it.reqFeatures.orEmpty().any { f -> f.name == FEATURE } }.associateBy { it.packageName }
   }
 
-  fun all(): Triple<Collection<Loaded>, Collection<Failed>, Collection<Untrusted>> {
+  fun all(): Pair<Collection<Loaded>, Collection<Failed>> {
     scan()
-    return Triple(loaded.values, failed.values, untrusted.values)
+    return loaded.values to failed.values
   }
 
   fun source(id: Long): Source {
@@ -214,7 +178,7 @@ object ExtensionStore {
    */
   @Synchronized
   fun uninstall(pkg: String): Boolean {
-    val shared = loaded[pkg]?.shared ?: failed[pkg]?.shared ?: (untrusted[pkg] != null)
+    val shared = loaded[pkg]?.shared ?: failed[pkg]?.shared ?: false
     unload(pkg)
     val f = fileFor(pkg)
     if (f.exists()) {
@@ -231,7 +195,6 @@ object ExtensionStore {
   private fun unload(pkg: String) {
     loaded.remove(pkg)?.sources?.forEach { sources.remove(it.id) }
     failed.remove(pkg)
-    untrusted.remove(pkg)
   }
 
   // ---- loading ------------------------------------------------------------------------
@@ -335,15 +298,6 @@ object ExtensionStore {
 
   fun describe(f: Failed): Map<String, Any?> =
     mapOf("pkg" to f.pkg, "name" to f.name, "versionName" to f.versionName, "error" to f.reason, "shared" to f.shared)
-
-  fun describe(u: Untrusted): Map<String, Any?> = mapOf(
-    "pkg" to u.pkg,
-    "name" to u.name,
-    "versionName" to u.versionName,
-    "versionCode" to u.versionCode.toDouble(),
-    "lib" to u.lib?.toString(),
-    "signature" to u.signature,
-  )
 }
 
 /** Typed failure; `code` matches rnyomi's SourceError / InstallError codes. */

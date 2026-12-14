@@ -33,12 +33,8 @@ class MihonModule : Module() {
 
     AsyncFunction("installed") Coroutine { ->
       io {
-        val (ok, bad, untrusted) = ExtensionStore.all()
-        mapOf(
-          "loaded" to ok.map { ExtensionStore.describe(it) },
-          "failed" to bad.map { ExtensionStore.describe(it) },
-          "untrusted" to untrusted.map { ExtensionStore.describe(it) },
-        )
+        val (ok, bad) = ExtensionStore.all()
+        mapOf("loaded" to ok.map { ExtensionStore.describe(it) }, "failed" to bad.map { ExtensionStore.describe(it) })
       }
     }
 
@@ -68,8 +64,6 @@ class MihonModule : Module() {
 
     /** Returns true for a shared extension (the system uninstall dialog was opened). */
     AsyncFunction("uninstall") Coroutine { pkg: String -> io { ExtensionStore.uninstall(pkg) } }
-    AsyncFunction("setRepoKeys") Coroutine { keys: List<String> -> io { ExtensionStore.setRepoKeys(keys) } }
-    AsyncFunction("trust") Coroutine { key: String -> io { ExtensionStore.trust(key) } }
     AsyncFunction("rescan") Coroutine { -> io { ExtensionStore.rescan() } }
 
     AsyncFunction("popular") Coroutine { id: String, page: Int -> io { SourceBridge.popular(id, page) } }

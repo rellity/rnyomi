@@ -88,8 +88,6 @@ export interface PluginService {
   install(pluginId: string): Promise<void>;
   update(pluginId: string): Promise<void>;
   uninstall(pluginId: string): Promise<void>;
-  /** MHN-09: trusts the signing key of an extension installed on the device. */
-  trust(pluginId: string): Promise<void>;
   setEnabled(pluginId: string, enabled: boolean): void;
   getLogs(pluginId: string): LogLine[];
   getPreferences(sourceId: string): Promise<PreferenceDef[]>;

@@ -80,7 +80,6 @@ export class FakePluginService implements PluginService {
   install = (id: string) => this.act('install', id);
   update = (id: string) => this.act('update', id);
   uninstall = (id: string) => this.act('uninstall', id);
-  trust = (id: string) => this.act('trust', id);
   setEnabled = (id: string, enabled: boolean) => {
     this.calls.push(['setEnabled', id, enabled]);
   };
