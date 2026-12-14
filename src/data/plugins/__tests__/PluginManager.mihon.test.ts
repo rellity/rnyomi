@@ -99,6 +99,8 @@ describe('@req MHN-02 install, uninstall, startup check', () => {
     expect(db.get('SELECT version, apiVersion, sha256, status FROM plugin WHERE id = ?', [ID])).toEqual({ version: '1.6.1', apiVersion: '1.6', sha256: KEY, status: 'ok' });
     const sid = `${ID}/9124545289113350724`;
     expect(sources.info(sid)).toMatchObject({ name: 'Alpha', lang: 'en', supportsLatest: true, available: true });
+    // The source carries its extension's icon from the repo listing.
+    expect(sources.info(sid)?.iconUrl).toBe(`https://example.test/icon/${PKG}.png`);
     // MHN-03: the gateway hands out a Mihon source for it.
     expect((await sources.get(sid).getPopular(1)).items[0]!.title).toBe('One');
   });

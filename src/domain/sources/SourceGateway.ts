@@ -9,6 +9,8 @@ export interface SourceEntry extends SourceInfo {
   lastUsedAt: number;
   /** Plugin installed, enabled and compatible (BRW-01). */
   available: boolean;
+  /** The plugin's icon (from its repo listing), if it has one. */
+  iconUrl?: string | null;
 }
 
 export interface SourceGateway {

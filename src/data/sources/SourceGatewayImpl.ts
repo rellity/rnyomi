@@ -20,6 +20,7 @@ interface Row {
   nsfw: number | null;
   enabled: number | null;
   status: string | null;
+  iconPath: string | null;
 }
 
 export class SourceGatewayImpl implements SourceGateway {
@@ -61,7 +62,7 @@ export class SourceGatewayImpl implements SourceGateway {
     this.cache ??= this.db
       .all<Row>(
         `SELECT s.id, s.name, s.lang, s.baseUrl, s.supportsLatest, s.pluginId, s.pinned, s.lastUsedAt,
-           p.nsfw, p.enabled, p.status
+           p.nsfw, p.enabled, p.status, p.iconPath
          FROM source s LEFT JOIN plugin p ON p.id = s.pluginId ORDER BY s.name COLLATE NOCASE`,
       )
       .map((r) => ({
@@ -75,6 +76,7 @@ export class SourceGatewayImpl implements SourceGateway {
         pinned: !!r.pinned,
         lastUsedAt: r.lastUsedAt,
         available: r.id === 'local' ? this.local !== null : r.pluginId !== null && r.enabled === 1 && r.status === 'ok',
+        iconUrl: r.iconPath ?? null,
       }));
     return this.cache;
   }

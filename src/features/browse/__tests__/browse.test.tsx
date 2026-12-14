@@ -103,6 +103,25 @@ describe('Plugins tab', () => {
     alert.mockRestore();
   });
 
+  it('shows each plugin icon from its repo, and the letter avatar when it fails to load', async () => {
+    const s = services();
+    s.plugins.set({
+      repos: [repo],
+      rows: [
+        { kind: 'available', listing: listing('test.gamma', { iconUrl: 'https://repo.test/plugins/gamma/icon.png' }), repoId: 1, repoName: 'Test repo' },
+        { kind: 'available', listing: listing('test.delta'), repoId: 1, repoName: 'Test repo' },
+      ],
+    });
+    await show(<PluginsTab />, s);
+    const icons = screen.getAllByTestId('source-icon');
+    expect(icons).toHaveLength(1);
+    expect(icons[0]!.props.source).toEqual({ uri: 'https://repo.test/plugins/gamma/icon.png' });
+    await act(async () => {
+      fireEvent(icons[0]!, 'error');
+    });
+    expect(screen.queryAllByTestId('source-icon')).toHaveLength(0);
+  });
+
   it('shows a per-repo error row while still listing plugins', async () => {
     const s = services();
     s.plugins.set({ ...catalog(), repoErrors: { 1: 'HTTP 500' } });

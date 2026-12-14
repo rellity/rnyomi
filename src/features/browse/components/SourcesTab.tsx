@@ -5,7 +5,8 @@ import { Alert, SectionList } from 'react-native';
 
 import type { SourceEntry } from '../../../domain/sources/SourceGateway';
 import { deviceLocale } from '../../../i18n';
-import { Avatar, EmptyState, ListRow, SectionHeader, Tag, TextButton } from '../../../ui/components';
+import { EmptyState, ListRow, SectionHeader, Tag, TextButton } from '../../../ui/components';
+import { SourceIcon } from '../../../ui/components/media';
 import { languageName } from '../../shared/languages';
 import { useServices } from '../../shared/services';
 import { useVisibleSources } from '../useSources';
@@ -56,7 +57,7 @@ export function SourcesTab({ onGoToPlugins }: { onGoToPlugins: () => void }) {
           testID={`source-${item.id}`}
           title={item.name}
           subtitle={item.lang === 'local' ? undefined : languageName(item.lang, i18n.language)}
-          leading={<Avatar name={item.name} />}
+          leading={<SourceIcon uri={item.iconUrl} name={item.name} />}
           onPress={() => navigation.navigate('Catalogue', { sourceId: item.id })}
           onLongPress={() => menu(item)}
           trailing={

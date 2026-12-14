@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../theme/tokens';
-import { IconButton, Text } from './index';
+import { Avatar, IconButton, Text } from './index';
 
 export function CoverCard({
   title,
@@ -199,6 +199,21 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
         <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl }}>{children}</ScrollView>
       </View>
     </Modal>
+  );
+}
+
+/** A source's or plugin's icon; the letter avatar when it has none or it fails to load. */
+export function SourceIcon({ uri, name, size = 40 }: { uri: string | null | undefined; name: string; size?: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!uri || failed === uri) return <Avatar name={name} size={size} />;
+  return (
+    <Image
+      testID="source-icon"
+      accessible={false}
+      source={{ uri }}
+      onError={() => setFailed(uri)}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+    />
   );
 }
 

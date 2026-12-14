@@ -23,7 +23,7 @@ import {
   Text,
   TextButton,
 } from "../../../ui/components";
-import { SearchBar } from "../../../ui/components/media";
+import { SearchBar, SourceIcon } from "../../../ui/components/media";
 import { useTheme } from "../../../ui/theme/ThemeContext";
 import { spacing } from "../../../ui/theme/tokens";
 import { describeError } from "../../shared/errors";
@@ -251,6 +251,7 @@ export function PluginsTab() {
             <ListRow
               title={p.name}
               subtitle={subtitle(item)}
+              leading={<SourceIcon uri={p.iconUrl} name={p.name} />}
               onPress={
                 item.kind === "installed"
                   ? () =>
