@@ -85,6 +85,25 @@ describe('@req RDR-21 stitch pages', () => {
   });
 });
 
+describe('fullscreen hides the system bars', () => {
+  it('hides them while reading, shows them with the menu and on leaving', async () => {
+    const { h, view } = await reader();
+    expect(h.device.barsHidden.at(-1)).toBe(true);
+    await tapAt('page-zoom-1', 150, 300);
+    expect(screen.queryByTestId('reader-overlay')).toBeTruthy();
+    expect(h.device.barsHidden.at(-1)).toBe(false);
+    await tapAt('page-zoom-1', 150, 300);
+    expect(h.device.barsHidden.at(-1)).toBe(true);
+    await act(async () => view.unmount());
+    expect(h.device.barsHidden.at(-1)).toBe(false);
+  });
+
+  it('keeps them when fullscreen is off', async () => {
+    const { h } = await reader({ 'reader.fullscreen': false });
+    expect(h.device.barsHidden).not.toContain(true);
+  });
+});
+
 describe('volume keys and orientation', () => {
   it('volume down/up turn pages while the overlay is hidden; invert swaps them', async () => {
     const { h } = await reader({ 'reader.volumeKeys': true });

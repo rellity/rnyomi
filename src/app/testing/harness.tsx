@@ -135,6 +135,7 @@ export class FakeReaderDevice implements ReaderDevice {
   locks: OrientationSetting[] = [];
   unlocked = 0;
   secure: boolean[] = [];
+  barsHidden: boolean[] = [];
   get capturing() {
     return this.onKey !== null;
   }
@@ -150,6 +151,9 @@ export class FakeReaderDevice implements ReaderDevice {
   }
   setSecure(on: boolean) {
     this.secure.push(on);
+  }
+  setSystemBarsHidden(hidden: boolean) {
+    this.barsHidden.push(hidden);
   }
   press(k: 'up' | 'down') {
     this.onKey?.(k);

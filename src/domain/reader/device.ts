@@ -8,4 +8,6 @@ export interface ReaderDevice {
   lockOrientation(o: OrientationSetting): Promise<() => void>;
   /** NFR-21: blocks screenshots and the recents thumbnail while on. */
   setSecure(on: boolean): void;
+  /** reader.fullscreen: hides the status and navigation bars (an edge swipe shows them briefly). */
+  setSystemBarsHidden(hidden: boolean): void;
 }

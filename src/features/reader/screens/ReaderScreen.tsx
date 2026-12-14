@@ -52,7 +52,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [tapInvert] = useSetting('reader.tapInvert');
   const [showZones] = useSetting('reader.showTapZonesOnOpen');
   const [zonesVisible, setZonesVisible] = useState(showZones);
-  const insets = useSafeAreaInsets(); // pages draw under the navigation bar; the page number stays above it
+  const insets = useSafeAreaInsets();
   const [showPageNumber] = useSetting('reader.showPageNumber');
   const [stitchSetting] = useSetting('reader.stitchPages');
   const [background] = useSetting('reader.background');
@@ -112,6 +112,16 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
       release?.();
     };
   }, [device, orientation]);
+
+  // reader.fullscreen hides the status and navigation bars (Mihon-style); the menu brings them back.
+  const barsHidden = fullscreen && !overlay;
+  useEffect(() => {
+    device?.setSystemBarsHidden(barsHidden);
+  }, [device, barsHidden]);
+  useEffect(() => () => device?.setSystemBarsHidden(false), [device]);
+  // Without fullscreen the pages sit between the system bars instead of under them.
+  const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+  const bars = fullscreen ? zero : insets;
 
   const mode = st.mode;
   const webtoon = isWebtoon(mode);
@@ -428,7 +438,13 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   };
 
   return (
-    <View testID="reader" style={{ flex: 1, backgroundColor: bg }} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+    <View
+      testID="reader"
+      style={{ flex: 1, backgroundColor: bg, paddingTop: bars.top, paddingBottom: bars.bottom, paddingLeft: bars.left, paddingRight: bars.right }}
+      onLayout={(e) =>
+        setSize({ width: e.nativeEvent.layout.width - bars.left - bars.right, height: e.nativeEvent.layout.height - bars.top - bars.bottom })
+      }
+    >
       <StatusBar hidden={fullscreen && !overlay} />
       <View testID="reader-content" style={{ flex: 1, ...(filters.length ? { filter: filters } : {}) }}>
         {body()}
@@ -460,7 +476,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         </View>
       ) : null}
       {showPageNumber && !overlay && total > 0 && st.page >= 0 && st.page < total ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: spacing.sm + insets.bottom, left: 0, right: 0, alignItems: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: spacing.sm + (fullscreen ? insets.bottom : 0), left: 0, right: 0, alignItems: 'center' }}>
           <Text testID="page-number" variant="caption" style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: spacing.sm, borderRadius: 8 }}>
             {t('reader.pageOf', { page: shownPage(st.page) + 1, total: shownTotal })}
           </Text>

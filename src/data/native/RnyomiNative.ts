@@ -37,6 +37,8 @@ export interface RnyomiNativeModule {
   isWorkRunning(): boolean;
   setWorkChannelName(name: string): void;
   setVolumeKeysEnabled(enabled: boolean): void;
+  /** Hides or shows the status and navigation bars (reader fullscreen). */
+  setSystemBarsHidden?(hidden: boolean): Promise<boolean>;
   analyzeImage(uri: string): Promise<ImageAnalysis>;
   sliceImage(uri: string, outDir: string, maxSide: number): Promise<ImageSlice[]>;
   descrambleImage(uri: string, outUri: string, cols: number, rows: number, order: number[]): Promise<string>;

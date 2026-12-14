@@ -39,6 +39,10 @@ export class ExpoReaderDevice implements ReaderDevice {
     return () => void unlockAsync().catch(() => undefined);
   }
 
+  setSystemBarsHidden(hidden: boolean): void {
+    void rnyomiNative()?.setSystemBarsHidden?.(hidden).catch(() => undefined);
+  }
+
   setSecure(on: boolean): void {
     void (on ? preventScreenCaptureAsync(SECURE_KEY) : allowScreenCaptureAsync(SECURE_KEY)).catch(() => undefined);
   }

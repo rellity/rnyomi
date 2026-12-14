@@ -2,7 +2,11 @@ package dev.rnyomi.nativeext
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -58,6 +62,18 @@ class RnyomiNativeModule : Module() {
 
     // ---- reader ----
     Function("setVolumeKeysEnabled") { enabled: Boolean -> Bridge.volumeKeysEnabled = enabled }
+    // RDR fullscreen: hide the status and navigation bars (a swipe from the edge shows them for a moment).
+    AsyncFunction("setSystemBarsHidden") { hidden: Boolean ->
+      val window = appContext.currentActivity?.window ?: return@AsyncFunction false
+      val controller = WindowCompat.getInsetsController(window, window.decorView)
+      if (hidden) {
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+      } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
+      }
+      true
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("analyzeImage") { uri: String -> Images.analyze(uri) }
     AsyncFunction("sliceImage") { uri: String, outDir: String, maxSide: Int -> Images.slice(uri, outDir, maxSide) }
     AsyncFunction("descrambleImage") { uri: String, outUri: String, cols: Int, rows: Int, order: List<Int> ->
