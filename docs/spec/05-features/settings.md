@@ -76,10 +76,11 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `reader.keepScreenOn` | bool | true | |
 | `reader.orientation` | `system`\|`portrait`\|`landscape`\|`locked` | `system` | |
 | `reader.dualPageSplit` | `off` \| `auto` | `off` | |
+| `reader.stitchPages` | int 0–50 | 0 (off) | RDR-21 |
 | `reader.brightness` | `{enabled, value: -75..100}` | `{false,0}` | |
 | `reader.colorFilter` | `{enabled, rgba, blend}` | disabled | |
 | `reader.grayscale` / `reader.invert` | bool | false | |
-| `reader.preloadCount` | int 2–10 | 4 | RDR-08 |
+| `reader.preloadCount` | int 2–10 | 5 | RDR-08 |
 | `reader.cacheSizeMb` | 64 / 128 / 256 / 512 / 1024 | 256 | |
 | `reader.skipRead` / `reader.skipFiltered` | bool | false / true | RDR-17 |
 | `reader.incognito` | bool | false | RDR-13 |

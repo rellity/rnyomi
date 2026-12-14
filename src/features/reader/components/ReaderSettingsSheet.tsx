@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { readerModes, type ReaderMode } from '../../../domain/settings/registry';
-import { SwitchRow, Text, TextButton, type IconName } from '../../../ui/components';
+import { IconButton, SwitchRow, Text, TextButton, type IconName } from '../../../ui/components';
 import { ChoiceChips, Sheet, SheetSection } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
@@ -53,6 +53,28 @@ function ModeTiles({ mode, onMode }: { mode: ReaderMode; onMode: (m: ReaderMode)
   );
 }
 
+/** RDR-21: stitch every N pages into one; 0 (or 1) is off. */
+function StitchStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const on = value >= 2;
+  return (
+    <View testID="stitch" style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm }}>
+      <View style={{ flex: 1 }}>
+        <Text>{t('reader.stitch')}</Text>
+        <Text variant="caption" style={{ color: colors.textMuted }}>
+          {t('reader.stitchHint')}
+        </Text>
+      </View>
+      <IconButton testID="stitch-dec" icon="minus" label={t('reader.stitchLess')} disabled={!on} onPress={() => onChange(value <= 2 ? 0 : value - 1)} />
+      <Text testID="stitch-value" style={{ minWidth: 36, textAlign: 'center', fontWeight: '600', color: on ? colors.primary : colors.textMuted }}>
+        {on ? String(value) : t('reader.stitchOff')}
+      </Text>
+      <IconButton testID="stitch-inc" icon="plus" label={t('reader.stitchMore')} disabled={value >= 50} onPress={() => onChange(on ? value + 1 : 2)} />
+    </View>
+  );
+}
+
 /** Reader sheet: mode (saved per series, RDR-01) and live display settings (RDR-06). */
 export function ReaderSettingsSheet({
   visible,
@@ -81,6 +103,7 @@ export function ReaderSettingsSheet({
   const [crop, setCrop] = useSetting('reader.cropBorders');
   const [split, setSplit] = useSetting('reader.dualPageSplit');
   const [orientation, setOrientation] = useSetting('reader.orientation');
+  const [stitch, setStitch] = useSetting('reader.stitchPages');
   const [volume, setVolume] = useSetting('reader.volumeKeys');
   const [volumeInvert, setVolumeInvert] = useSetting('reader.volumeKeysInvert');
   const [grayscale, setGrayscale] = useSetting('reader.grayscale');
@@ -145,6 +168,8 @@ export function ReaderSettingsSheet({
           onChange={setOrientation}
           options={(['system', 'portrait', 'landscape', 'locked'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
         />
+        {divider}
+        <StitchStepper value={stitch} onChange={setStitch} />
       </SheetSection>
 
       <SheetSection>

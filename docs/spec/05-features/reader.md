@@ -74,7 +74,7 @@ Show a chapter's pages quickly and comfortably, keep progress saved, and move be
 
 ## Page loading
 - **RDR-07** When a chapter opens, the page list is resolved from the **download** if `download.state = done` (DAT-05). Otherwise it comes from `getPages` on the source. A downloaded chapter MUST open with no network access at all.
-- **RDR-08** Pages load in priority order: current → next `reader.preloadCount` (default **4**, range 2–10) → previous 1. In webtoon mode, the visible pages come first. Pages outside the window ±(preload + 2) may be released from memory.
+- **RDR-08** Pages load in priority order: current → next `reader.preloadCount` (default **5**, range 2–10) → previous 1. Preloading downloads the image itself (to a cache file, with the source's headers and with progress), not just its address, so pages ahead are ready before they are shown; at most two preloads download at once and the page being shown never waits for them. The window slides with the reader: each page turn starts the next unseen page. In webtoon mode, the visible pages come first. Pages outside the window ±(preload + 2) may be released from memory.
 - **RDR-09** Each page shows its own state: *loading* (centred spinner with byte progress when Content-Length is known), *loaded*, or *error* (message plus *Retry*; for `CHALLENGE`, *Open in WebView*). One failed page MUST NOT stop the others from loading.
 - Pages that need `resolvePage` (lazy `pageUrl`s) are resolved in preload order, at most 2 at a time.
 - Image requests use `getImageRequest`, or `imageUrl` plus the source headers (PLG-18), and go through the shared HTTP disk cache (`cache/images`, LRU, size `reader.cacheSizeMb`, default 256 MB).
@@ -98,6 +98,7 @@ Show a chapter's pages quickly and comfortably, keep progress saved, and move be
 - **RDR-18** The reader is opened with `(mangaId, chapterId)`. It does not need the source to be reachable if the chapter is downloaded.
 - **RDR-19** Start page: if the chapter is unread and `lastPageRead > 0`, open there. Otherwise open at page 0. Opening from the slider or the transition page overrides this.
 - **RDR-20** "Continue reading" (from the library, history or the details FAB) opens the chapter chosen by DET-05.
+- **RDR-21** Stitch pages (`reader.stitchPages`, 0 = off, else N ≥ 2): for sources that cut one page into slices, every N pages are shown as one page, joined top to bottom without gaps. With N = 2, pages 1 and 2 are page 1, pages 3 and 4 are page 2, and so on: the page number, total and slider count stitched pages. In paged modes the joined page is scaled by the scale type like any page; in webtoon modes it is shown at full width. Showing a stitched page marks all of its slices read (progress is still saved by source page, so changing N keeps the place). Dual-page split is off while stitching.
 - Back exits to the previous screen, and progress is written (RDR-11).
 
 ## Accessibility

@@ -48,6 +48,46 @@ describe('@req RDR-01 mode', () => {
   });
 });
 
+describe('@req RDR-08 preload window', () => {
+  it('loads the current page and the next unseen ones, then one more per page turn', async () => {
+    const { h, src, id, chapters, rc } = await setup();
+    src.pageCount = 12;
+    h.settings.set('reader.preloadCount', 5);
+    await rc.open(id, chapters[0]!.id, 'first');
+    for (let i = 0; i < 5; i++) await settle();
+    const url = (i: number) => `https://fake.test/c1/${i}.png`;
+    expect(h.images.calls).toEqual([0, 1, 2, 3, 4, 5].map(url));
+    rc.setPage(1);
+    for (let i = 0; i < 5; i++) await settle();
+    expect(h.images.calls).toEqual([0, 1, 2, 3, 4, 5, 6].map(url));
+    rc.setPage(2);
+    for (let i = 0; i < 5; i++) await settle();
+    expect(h.images.calls.at(-1)).toBe(url(7));
+    expect(h.images.calls).toHaveLength(8); // nothing loads twice
+    rc.close();
+  });
+
+  it('downloads at most two preloads at once, the shown page first', async () => {
+    const { h, src, id, chapters, rc } = await setup();
+    src.pageCount = 12;
+    const started: string[] = [];
+    const finish: (() => void)[] = [];
+    h.images.load = (_s, page) =>
+      new Promise((resolve) => {
+        started.push(page.imageUrl!);
+        finish.push(() => resolve({ uri: page.imageUrl! }));
+      });
+    await rc.open(id, chapters[0]!.id, 'first');
+    await settle();
+    expect(started).toEqual(['https://fake.test/c1/0.png', 'https://fake.test/c1/1.png', 'https://fake.test/c1/2.png']);
+    finish[1]!();
+    for (let i = 0; i < 3; i++) await settle();
+    expect(started).toHaveLength(4);
+    expect(started[3]).toBe('https://fake.test/c1/3.png');
+    rc.close();
+  });
+});
+
 describe('@req RDR-16 next chapter preload', () => {
   it('loads the next page list when near the end, without an error on the current chapter', async () => {
     const { h, src, id, chapters, rc } = await setup();

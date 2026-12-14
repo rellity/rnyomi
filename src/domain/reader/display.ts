@@ -12,6 +12,8 @@ export interface DisplayItem {
   page: number;
   /** Set when a landscape spread is shown as two items. */
   half?: Half;
+  /** reader.stitchPages: the item shows pages `page`..`last` joined top to bottom. */
+  last?: number;
 }
 
 /** A page is a spread when it is wider than tall (with a small tolerance). */
@@ -21,8 +23,22 @@ export const isSpread = (w: number, h: number) => w > h * 1.1;
  * Expands spreads into two items in reading order: right half first for RTL,
  * left half first otherwise. Pages with unknown size stay whole.
  */
-export function displayItems(pageCount: number, sizes: ReadonlyMap<number, { w: number; h: number }>, split: boolean, rtl: boolean): DisplayItem[] {
+export function displayItems(
+  pageCount: number,
+  sizes: ReadonlyMap<number, { w: number; h: number }>,
+  split: boolean,
+  rtl: boolean,
+  stitch = 0,
+): DisplayItem[] {
   const out: DisplayItem[] = [];
+  if (stitch >= 2) {
+    // RDR-21: sources that cut one page into slices; every `stitch` pages are shown as one.
+    for (let i = 0; i < pageCount; i += stitch) {
+      const last = Math.min(i + stitch - 1, pageCount - 1);
+      out.push(last > i ? { page: i, last } : { page: i });
+    }
+    return out;
+  }
   for (let i = 0; i < pageCount; i++) {
     const s = sizes.get(i);
     if (split && s && isSpread(s.w, s.h)) {
@@ -34,7 +50,7 @@ export function displayItems(pageCount: number, sizes: ReadonlyMap<number, { w: 
 
 /** The first display item of a page (for seeking and restoring position). */
 export const itemOfPage = (items: readonly DisplayItem[], page: number) => {
-  const i = items.findIndex((d) => d.page === page);
+  const i = items.findIndex((d) => page >= d.page && page <= (d.last ?? d.page));
   return i < 0 ? Math.max(0, Math.min(items.length - 1, page)) : i;
 };
 

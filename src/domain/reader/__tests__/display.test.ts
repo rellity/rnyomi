@@ -28,6 +28,14 @@ describe('dual-page split (reader.dualPageSplit)', () => {
     expect(displayItems(3, sizes, true, true)).toEqual([{ page: 0 }, { page: 1, half: 'right' }, { page: 1, half: 'left' }, { page: 2 }]);
     expect(displayItems(3, sizes, false, true)).toEqual([{ page: 0 }, { page: 1 }, { page: 2 }]);
   });
+
+  it('@req RDR-21 stitching groups every N pages and ignores split', () => {
+    expect(displayItems(5, sizes, true, false, 2)).toEqual([{ page: 0, last: 1 }, { page: 2, last: 3 }, { page: 4 }]);
+    expect(displayItems(6, new Map(), false, false, 3)).toEqual([{ page: 0, last: 2 }, { page: 3, last: 5 }]);
+    expect(displayItems(3, new Map(), false, false, 1)).toEqual([{ page: 0 }, { page: 1 }, { page: 2 }]);
+    const items = displayItems(5, new Map(), false, false, 2);
+    expect([0, 1, 2, 3, 4].map((p) => itemOfPage(items, p))).toEqual([0, 0, 1, 1, 2]);
+  });
   it('maps a page to its first item', () => {
     const items = displayItems(3, sizes, true, false);
     expect(itemOfPage(items, 2)).toBe(3);

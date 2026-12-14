@@ -43,7 +43,7 @@ describe('@req SET-01 typed reads with defaults and validated writes', () => {
     const db = freshDb();
     db.run(`INSERT INTO setting (key, value) VALUES ('gone.key', '1'), ('reader.preloadCount', '99'), ('app.theme', '"light"')`);
     const store = new SettingsStore(db);
-    expect(store.get('reader.preloadCount')).toBe(4);
+    expect(store.get('reader.preloadCount')).toBe(5);
     expect(store.get('app.theme')).toBe('light');
   });
 });
@@ -76,7 +76,7 @@ describe('@req SET-03 reset', () => {
 
     store.resetSection('reader');
 
-    expect(store.get('reader.preloadCount')).toBe(4);
+    expect(store.get('reader.preloadCount')).toBe(5);
     expect(store.get('reader.background')).toBe('black');
     expect(store.get('app.theme')).toBe('dark');
     expect(listener).toHaveBeenCalledTimes(1);

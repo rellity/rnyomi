@@ -60,8 +60,8 @@ describe('@req SET-02 live settings', () => {
     expect(store.get('reader.background')).toBe('white');
 
     await fireEvent.press(screen.getByTestId('setting-reader.preloadCount-inc'));
-    expect(store.get('reader.preloadCount')).toBe(5);
-    expect(screen.getByTestId('setting-reader.preloadCount-value')).toHaveTextContent('5');
+    expect(store.get('reader.preloadCount')).toBe(6);
+    expect(screen.getByTestId('setting-reader.preloadCount-value')).toHaveTextContent('6');
   });
 
   it('stepper stops at its bounds', async () => {

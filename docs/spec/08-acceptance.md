@@ -141,6 +141,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | RDR-18 | Reader opens a downloaded chapter of an uninstalled-plugin series | E |
 | RDR-19 | Unread chapter with progress opens at `lastPageRead`; others at page 0 | U |
 | RDR-20 | *Continue reading* from library, history and FAB opens the same chapter | E |
+| RDR-21 | Stitch N joins every N pages into one page, numbered and counted as one | U |
 
 ## Downloads
 | ID | Criterion | Levels |

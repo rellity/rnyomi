@@ -8,7 +8,7 @@ import { SourceError, toSourceError } from '../sources/errors';
 import type { ReaderMode } from '../settings/registry';
 import type { ChapterLoader, PageImage, PageProgress, ReaderPage } from './pages';
 import type { ProgressTracker } from './ProgressTracker';
-import { adjacentChapter, effectiveMode, preloadOrder, startPage } from './rules';
+import { adjacentChapter, effectiveMode, keepWindow, preloadOrder, startPage } from './rules';
 
 export interface ReaderSettings {
   defaultMode: () => ReaderMode;
@@ -59,12 +59,20 @@ const initial: ReaderState = {
   nextLoad: { status: 'idle' },
 };
 
+/** Preloads downloading at once; the page being shown never waits for them. */
+const PRELOAD_CONCURRENCY = 2;
+
 export class ReaderController {
   private state: ReaderState = initial;
   private listeners = new Set<() => void>();
   private abort = new AbortController();
   private pageLists = new Map<number, Promise<ReaderPage[]>>();
   private images = new Map<string, Promise<PageImage>>();
+  /** Which chapter and page each cached image belongs to, for releasing (RDR-08). */
+  private imageOwner = new Map<string, { chapterId: number | undefined; index: number }>();
+  /** Pages waiting to preload, in priority order, and how many are downloading. */
+  private queue: { page: ReaderPage; chapterId: number | undefined }[] = [];
+  private running = 0;
   private progressByKey = new Map<string, number>();
   private progressListeners = new Set<() => void>();
   private closed = false;
@@ -162,8 +170,41 @@ export class ReaderController {
     if (!chapter) return;
     if (page >= 0 && page < pages.length) this.o.tracker.page(page, pages.length);
     const n = this.o.settings.preloadCount();
-    for (const i of preloadOrder(Math.max(0, Math.min(page, pages.length - 1)), pages.length, n)) void this.image(pages[i]!).catch(() => {});
+    const at = Math.max(0, Math.min(page, pages.length - 1));
+    const [current, ...ahead] = preloadOrder(at, pages.length, n);
+    this.release(chapter.id, at, n);
+    if (current !== undefined) void this.image(pages[current]!).catch(() => {});
+    // RDR-08: the next `n` unseen pages download now (two at a time), so each turn reveals a loaded page.
+    const nextId = this.state.next?.id;
+    this.queue = [...ahead.map((i) => ({ page: pages[i]!, chapterId: chapter.id })), ...this.queue.filter((q) => q.chapterId === nextId)];
+    this.pump();
     if (page >= pages.length - 1 - n) this.preloadNext();
+  }
+
+  private pump(): void {
+    while (this.running < PRELOAD_CONCURRENCY && this.queue.length && !this.closed) {
+      const { page, chapterId } = this.queue.shift()!;
+      this.running++;
+      void this.image(page, chapterId)
+        .catch(() => {})
+        .finally(() => {
+          this.running--;
+          this.pump();
+        });
+    }
+  }
+
+  /** Forget images far from the current page and of chapters no longer adjacent (their files may be evicted). */
+  private release(chapterId: number, at: number, preload: number): void {
+    const { from, to } = keepWindow(at, preload);
+    const nextId = this.state.next?.id;
+    for (const [key, owner] of this.imageOwner) {
+      const keep = owner.chapterId === chapterId ? owner.index >= from && owner.index <= to : owner.chapterId === nextId && owner.index < preload + 1;
+      if (keep) continue;
+      this.images.delete(key);
+      this.imageOwner.delete(key);
+      this.progressByKey.delete(key);
+    }
   }
 
   /** RDR-16: resolve the next chapter's page list and first images in the background. */
@@ -176,7 +217,8 @@ export class ReaderController {
       (pages) => {
         if (this.state.chapter?.id !== forChapter) return;
         this.set({ nextLoad: { status: 'ready' } });
-        pages.slice(0, this.o.settings.preloadCount()).forEach((p) => void this.image(p).catch(() => {}));
+        this.queue.push(...pages.slice(0, this.o.settings.preloadCount()).map((p) => ({ page: p, chapterId: next.id })));
+        this.pump();
       },
       (e: unknown) => {
         this.pageLists.delete(next.id);
@@ -200,15 +242,17 @@ export class ReaderController {
   }
 
   /** Page image, cached per page for this reader instance; failures are not cached (RDR-09 retry). */
-  image(page: ReaderPage): Promise<PageImage> {
+  image(page: ReaderPage, chapterId = this.state.chapter?.id): Promise<PageImage> {
     const sourceId = this.state.series?.sourceId ?? '';
     const key = this.imageKey(page);
     let p = this.images.get(key);
     if (!p) {
       p = this.o.loader.image(sourceId, page, this.abort.signal, (f) => this.setProgress(key, f));
       this.images.set(key, p);
+      this.imageOwner.set(key, { chapterId, index: page.index });
       p.catch(() => {
         this.images.delete(key);
+        this.imageOwner.delete(key);
         this.setProgress(key, null);
       });
     }
@@ -263,6 +307,7 @@ export class ReaderController {
   close(): void {
     this.o.tracker.end();
     this.abort.abort();
+    this.queue = [];
     this.closed = true;
     this.listeners.clear();
     this.progressListeners.clear();

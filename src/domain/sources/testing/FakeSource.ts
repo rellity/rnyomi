@@ -83,9 +83,12 @@ export class FakeSource implements Source {
     await this.step('getChapters', [m], o?.signal);
     return this.find(m.url).chapters ?? [];
   }
+  /** Pages in every chapter. */
+  pageCount = 5;
+
   async getPages(c: { url: string }, o?: { signal?: AbortSignal }): Promise<PageInfo[]> {
     await this.step('getPages', [c], o?.signal);
-    return Array.from({ length: 5 }, (_, index) => ({ index, imageUrl: `https://fake.test${c.url}/${index}.png` }));
+    return Array.from({ length: this.pageCount }, (_, index) => ({ index, imageUrl: `https://fake.test${c.url}/${index}.png` }));
   }
   async resolvePage(p: PageInfo) {
     return { imageUrl: p.imageUrl! };

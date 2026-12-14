@@ -11,11 +11,12 @@ export function cachingFetchBytes(inner: FetchBytes, maxBytes = 48 * 1024 * 1024
   let size = 0;
   const pending = new Map<string, Promise<Uint8Array>>();
   const stats = { hits: 0, size: () => size };
-  const fn = async (req: Parameters<FetchBytes>[0], signal?: AbortSignal) => {
-    if ((req.method ?? 'GET') !== 'GET' || req.body != null) return inner(req, signal);
+  const fn = async (req: Parameters<FetchBytes>[0], signal?: AbortSignal, onProgress?: (fraction: number) => void) => {
+    if ((req.method ?? 'GET') !== 'GET' || req.body != null) return inner(req, signal, onProgress);
     const key = `${req.url}\n${JSON.stringify(Object.entries(req.headers ?? {}).sort())}`;
     const hit = entries.get(key);
     if (hit) {
+      onProgress?.(1);
       entries.delete(key);
       entries.set(key, hit); // most recent last
       stats.hits++;
@@ -26,7 +27,7 @@ export function cachingFetchBytes(inner: FetchBytes, maxBytes = 48 * 1024 * 1024
       stats.hits++;
       return running;
     }
-    const p = inner(req, signal).finally(() => pending.delete(key));
+    const p = inner(req, signal, onProgress).finally(() => pending.delete(key));
     pending.set(key, p);
     const bytes = await p;
     if (bytes.byteLength <= maxBytes / 4) {

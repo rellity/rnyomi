@@ -26,7 +26,8 @@ import { openSafTree, pickSafFolder } from '../data/files/expoSaf';
 import { RoutingFileSystem, SafFileSystem, safLabel } from '../data/files/safFileSystem';
 import { CoverStore } from '../data/library/CoverStore';
 import { cachingFetchBytes } from '../data/reader/byteCache';
-import { fetchBytesWith, PageImagePipeline, withFileUris } from '../data/reader/PageImagePipeline';
+import { fetchBytesWith, PageImagePipeline, withFileUris, xhrFetchBytes } from '../data/reader/PageImagePipeline';
+import { PageFileCache } from '../data/reader/pageFiles';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
 import { rnyomiMihon } from '../data/mihon/MihonNative';
 import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
@@ -78,7 +79,12 @@ export function createServices(db: Database): Services {
   // App storage plus user-picked SAF folders (downloads.location, local.folders).
   const fs = new RoutingFileSystem(new ExpoFileSystem(), new SafFileSystem(openSafTree));
   // DL-04 reuse. file:// requests are pages a Mihon source already fetched natively (MHN-05).
-  const fetchBytes = cachingFetchBytes(withFileUris(fs, fetchBytesWith((...a) => fetch(...a))));
+  // XMLHttpRequest reports download progress, which RN's fetch does not (RDR-08).
+  const network = typeof XMLHttpRequest === 'function' ? xhrFetchBytes(XMLHttpRequest) : fetchBytesWith((...a) => fetch(...a));
+  const fetchBytes = cachingFetchBytes(withFileUris(fs, network));
+  // RDR-08: pages downloaded ahead of the reader; left over from the last run otherwise.
+  const pageFiles = new PageFileCache(fs, () => joinPath(pagesCacheDir(), 'reader'));
+  void pageFiles.clear();
   const root = defaultRoot();
   const local = new LocalSource(fs, () => [joinPath(root, 'local'), ...settings.get('local.folders')]);
   sources.setLocalSource(local);
@@ -134,7 +140,7 @@ export function createServices(db: Database): Services {
   });
   const reader = {
     tools,
-    loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytes), local: downloads, localSource: local }),
+    loader: new ChapterLoader({ sources, images: new PageImagePipeline(sources, fetchBytes, pageFiles), local: downloads, localSource: local }),
     tracker: () =>
       new ProgressTracker({
         library,
