@@ -36,6 +36,13 @@ describe('dual-page split (reader.dualPageSplit)', () => {
     const items = displayItems(5, new Map(), false, false, 2);
     expect([0, 1, 2, 3, 4].map((p) => itemOfPage(items, p))).toEqual([0, 0, 1, 1, 2]);
   });
+
+  it('@req RDR-21 a stitch offset leaves the first pages on their own', () => {
+    expect(displayItems(6, new Map(), false, false, 2, 1)).toEqual([{ page: 0 }, { page: 1, last: 2 }, { page: 3, last: 4 }, { page: 5 }]);
+    expect(displayItems(7, new Map(), false, false, 3, 2)).toEqual([{ page: 0 }, { page: 1 }, { page: 2, last: 4 }, { page: 5, last: 6 }]);
+    expect(displayItems(2, new Map(), false, false, 2, 5)).toEqual([{ page: 0 }, { page: 1 }]);
+    expect(displayItems(4, new Map(), false, false, 0, 1)).toEqual([{ page: 0 }, { page: 1 }, { page: 2 }, { page: 3 }]); // no stitching
+  });
   it('maps a page to its first item', () => {
     const items = displayItems(3, sizes, true, false);
     expect(itemOfPage(items, 2)).toBe(3);

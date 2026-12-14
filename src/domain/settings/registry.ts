@@ -241,6 +241,8 @@ export const settingsRegistry = {
   'reader.dualPageSplit': oneOf('reader', ['off', 'auto'], 'off'),
   /** RDR-21: show every N pages joined as one (sources that slice pages); 0 = off. */
   'reader.stitchPages': intRange('reader', 0, 50, 0),
+  /** RDR-21: leading pages shown on their own before stitching starts. */
+  'reader.stitchOffset': intRange('reader', 0, 50, 0),
   'reader.brightness': json('reader', { enabled: false, value: 0 }, isBrightness),
   'reader.colorFilter': json(
     'reader',

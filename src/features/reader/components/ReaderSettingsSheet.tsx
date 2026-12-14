@@ -53,25 +53,95 @@ function ModeTiles({ mode, onMode }: { mode: ReaderMode; onMode: (m: ReaderMode)
   );
 }
 
-/** RDR-21: stitch every N pages into one; 0 (or 1) is off. */
-function StitchStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const { t } = useTranslation();
+/** A labelled − value + row (RDR-21 stitch settings). */
+function Stepper({
+  testID,
+  title,
+  hint,
+  value,
+  shown,
+  active,
+  lessLabel,
+  moreLabel,
+  onLess,
+  onMore,
+  canLess,
+  canMore,
+}: {
+  testID: string;
+  title: string;
+  hint: string;
+  value: number;
+  shown: string;
+  active: boolean;
+  lessLabel: string;
+  moreLabel: string;
+  onLess: () => void;
+  onMore: () => void;
+  canLess: boolean;
+  canMore: boolean;
+}) {
   const { colors } = useTheme();
-  const on = value >= 2;
   return (
-    <View testID="stitch" style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm }}>
+    <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm }}>
       <View style={{ flex: 1 }}>
-        <Text>{t('reader.stitch')}</Text>
+        <Text>{title}</Text>
         <Text variant="caption" style={{ color: colors.textMuted }}>
-          {t('reader.stitchHint')}
+          {hint}
         </Text>
       </View>
-      <IconButton testID="stitch-dec" icon="minus" label={t('reader.stitchLess')} disabled={!on} onPress={() => onChange(value <= 2 ? 0 : value - 1)} />
-      <Text testID="stitch-value" style={{ minWidth: 36, textAlign: 'center', fontWeight: '600', color: on ? colors.primary : colors.textMuted }}>
-        {on ? String(value) : t('reader.stitchOff')}
+      <IconButton testID={`${testID}-dec`} icon="minus" label={lessLabel} disabled={!canLess} onPress={onLess} />
+      <Text
+        testID={`${testID}-value`}
+        accessibilityValue={{ now: value }}
+        style={{ minWidth: 36, textAlign: 'center', fontWeight: '600', color: active ? colors.primary : colors.textMuted }}
+      >
+        {shown}
       </Text>
-      <IconButton testID="stitch-inc" icon="plus" label={t('reader.stitchMore')} disabled={value >= 50} onPress={() => onChange(on ? value + 1 : 2)} />
+      <IconButton testID={`${testID}-inc`} icon="plus" label={moreLabel} disabled={!canMore} onPress={onMore} />
     </View>
+  );
+}
+
+/** RDR-21: stitch every N pages into one (0 or 1 is off), after an offset of single pages. */
+function StitchSettings() {
+  const { t } = useTranslation();
+  const [stitch, setStitch] = useSetting('reader.stitchPages');
+  const [offset, setOffset] = useSetting('reader.stitchOffset');
+  const on = stitch >= 2;
+  return (
+    <>
+      <Stepper
+        testID="stitch"
+        title={t('reader.stitch')}
+        hint={t('reader.stitchHint')}
+        value={on ? stitch : 0}
+        shown={on ? String(stitch) : t('reader.stitchOff')}
+        active={on}
+        lessLabel={t('reader.stitchLess')}
+        moreLabel={t('reader.stitchMore')}
+        canLess={on}
+        canMore={stitch < 50}
+        onLess={() => setStitch(stitch <= 2 ? 0 : stitch - 1)}
+        onMore={() => setStitch(on ? stitch + 1 : 2)}
+      />
+      {on ? (
+        <Stepper
+          testID="stitch-offset"
+          title={t('reader.stitchOffset')}
+          hint={t('reader.stitchOffsetHint')}
+          value={offset}
+          shown={String(offset)}
+          active={offset > 0}
+          lessLabel={t('reader.stitchOffsetLess')}
+          moreLabel={t('reader.stitchOffsetMore')}
+          canLess={offset > 0}
+          canMore={offset < 50}
+          onLess={() => setOffset(offset - 1)}
+          onMore={() => setOffset(offset + 1)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -103,7 +173,6 @@ export function ReaderSettingsSheet({
   const [crop, setCrop] = useSetting('reader.cropBorders');
   const [split, setSplit] = useSetting('reader.dualPageSplit');
   const [orientation, setOrientation] = useSetting('reader.orientation');
-  const [stitch, setStitch] = useSetting('reader.stitchPages');
   const [volume, setVolume] = useSetting('reader.volumeKeys');
   const [volumeInvert, setVolumeInvert] = useSetting('reader.volumeKeysInvert');
   const [grayscale, setGrayscale] = useSetting('reader.grayscale');
@@ -169,7 +238,7 @@ export function ReaderSettingsSheet({
           options={(['system', 'portrait', 'landscape', 'locked'] as const).map((v) => ({ value: v, label: t(`option.${v}`) }))}
         />
         {divider}
-        <StitchStepper value={stitch} onChange={setStitch} />
+        <StitchSettings />
       </SheetSection>
 
       <SheetSection>

@@ -55,6 +55,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const insets = useSafeAreaInsets();
   const [showPageNumber] = useSetting('reader.showPageNumber');
   const [stitchSetting] = useSetting('reader.stitchPages');
+  const [stitchOffset] = useSetting('reader.stitchOffset');
   const [background] = useSetting('reader.background');
   const [scaleType] = useSetting('reader.scaleType');
   const [fullscreen] = useSetting('reader.fullscreen');
@@ -131,13 +132,13 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const split = dualSplit === 'auto' && !webtoon && !stitch;
   const pageSizes = sizes.gen === st.generation ? sizes.map : null;
   const items = useMemo<Item[]>(() => {
-    const display = displayItems(st.pages.length, pageSizes ?? new Map(), split, rtl, stitch);
+    const display = displayItems(st.pages.length, pageSizes ?? new Map(), split, rtl, stitch, stitchOffset);
     return [
       { kind: 'prev' },
       ...display.map((d) => ({ kind: 'page' as const, page: st.pages[d.page]!, ...(d.half ? { half: d.half } : {}), ...(d.last !== undefined ? { last: d.last } : {}) })),
       { kind: 'next' },
     ];
-  }, [st.pages, pageSizes, split, rtl, stitch]);
+  }, [st.pages, pageSizes, split, rtl, stitch, stitchOffset]);
   const positionOfPage = useCallback(
     (page: number) =>
       1 + itemOfPage(items.slice(1, -1).map((i) => (i.kind === 'page' ? { page: i.page.index, ...(i.last !== undefined ? { last: i.last } : {}) } : { page: 0 })), page),
@@ -295,8 +296,12 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const bg = background === 'auto' ? autoBackground(pageEdge ?? null) : BACKGROUNDS[background];
   const total = st.pages.length;
   // RDR-21: page numbers count stitched pages (with 2, pages 1–2 are page 1).
-  const shownTotal = stitch ? Math.ceil(total / stitch) : total;
-  const shownPage = (page: number) => (stitch && page >= 0 ? Math.floor(Math.min(page, total - 1) / stitch) : page);
+  const shownTotal = stitch ? items.length - 2 : total;
+  const shownPage = (page: number) => (stitch && page >= 0 ? positionOfPage(Math.min(page, total - 1)) - 1 : page);
+  const pageOfShown = (i: number) => {
+    const it = items[i + 1];
+    return stitch && it?.kind === 'page' ? it.page.index : i;
+  };
   const filters = pageFilters(grayscale, invert);
   const dim = brightnessOverlay(brightness);
   const tint = colorFilterOverlay(colorFilter);
@@ -497,7 +502,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
           onBookmark={() => rc.setBookmark(!st.chapter!.bookmark)}
           {...(tools && st.page >= 0 && st.page < total ? { onShare: () => void share() } : {})}
           onSettings={() => setSheet(true)}
-          onSeek={(i) => goTo(positionOfPage(stitch ? i * stitch : i), false)}
+          onSeek={(i) => goTo(positionOfPage(pageOfShown(i)), false)}
           onPrevChapter={() => void rc.goChapter(-1)}
           onNextChapter={() => void rc.goChapter(1)}
         />

@@ -29,11 +29,15 @@ export function displayItems(
   split: boolean,
   rtl: boolean,
   stitch = 0,
+  stitchOffset = 0,
 ): DisplayItem[] {
   const out: DisplayItem[] = [];
   if (stitch >= 2) {
-    // RDR-21: sources that cut one page into slices; every `stitch` pages are shown as one.
-    for (let i = 0; i < pageCount; i += stitch) {
+    // RDR-21: sources that cut one page into slices; every `stitch` pages are shown as one,
+    // after `stitchOffset` leading pages (covers, credits) that stay on their own.
+    const lead = Math.min(Math.max(0, stitchOffset), pageCount);
+    for (let i = 0; i < lead; i++) out.push({ page: i });
+    for (let i = lead; i < pageCount; i += stitch) {
       const last = Math.min(i + stitch - 1, pageCount - 1);
       out.push(last > i ? { page: i, last } : { page: i });
     }

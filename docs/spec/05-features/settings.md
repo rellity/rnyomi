@@ -77,6 +77,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `reader.orientation` | `system`\|`portrait`\|`landscape`\|`locked` | `system` | |
 | `reader.dualPageSplit` | `off` \| `auto` | `off` | |
 | `reader.stitchPages` | int 0–50 | 0 (off) | RDR-21 |
+| `reader.stitchOffset` | int 0–50 | 0 | RDR-21 |
 | `reader.brightness` | `{enabled, value: -75..100}` | `{false,0}` | |
 | `reader.colorFilter` | `{enabled, rgba, blend}` | disabled | |
 | `reader.grayscale` / `reader.invert` | bool | false | |

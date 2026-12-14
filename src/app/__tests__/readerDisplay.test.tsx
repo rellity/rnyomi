@@ -70,6 +70,16 @@ describe('@req RDR-21 stitch pages', () => {
     expect(h.library.getChapters(1).find((c) => c.number === 1)!.lastPageRead).toBe(3);
   });
 
+  it('an offset leaves the first pages alone, then stitches the rest', async () => {
+    await reader({ 'reader.stitchPages': 2, 'reader.stitchOffset': 1 });
+    expect(pageNumber()).toBe('1 / 3'); // 5 pages: 1, 2–3, 4–5
+    expect(screen.getByTestId('page-image-1')).toBeTruthy();
+    expect(screen.queryByTestId('page-stitch-1')).toBeNull();
+    await tapAt('page-zoom-1', 290, 300);
+    expect(pageNumber()).toBe('2 / 3');
+    expect(screen.getByTestId('page-stitch-2')).toContainElement(screen.getByTestId('page-image-3'));
+  });
+
   it('the reader sheet steps it from off to 2 and back', async () => {
     const { h } = await reader();
     await tapAt('page-zoom-1', 150, 300);
@@ -79,9 +89,13 @@ describe('@req RDR-21 stitch pages', () => {
     expect(h.settings.get('reader.stitchPages')).toBe(2);
     await act(async () => fireEvent.press(screen.getByTestId('stitch-inc')));
     expect(screen.getByTestId('stitch-value').props.children).toBe('3');
+    expect(screen.getByTestId('stitch-offset-value').props.children).toBe('0');
+    await act(async () => fireEvent.press(screen.getByTestId('stitch-offset-inc')));
+    expect(h.settings.get('reader.stitchOffset')).toBe(1);
     await act(async () => fireEvent.press(screen.getByTestId('stitch-dec')));
     await act(async () => fireEvent.press(screen.getByTestId('stitch-dec')));
     expect(h.settings.get('reader.stitchPages')).toBe(0);
+    expect(screen.queryByTestId('stitch-offset')).toBeNull(); // only while stitching
   });
 });
 
