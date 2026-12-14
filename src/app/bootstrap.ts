@@ -25,8 +25,9 @@ import { openSafTree, pickSafFolder } from '../data/files/expoSaf';
 import { RoutingFileSystem, SafFileSystem, safLabel } from '../data/files/safFileSystem';
 import { CoverStore } from '../data/library/CoverStore';
 import { cachingFetchBytes } from '../data/reader/byteCache';
-import { fetchBytesWith, PageImagePipeline } from '../data/reader/PageImagePipeline';
+import { fetchBytesWith, PageImagePipeline, withFileUris } from '../data/reader/PageImagePipeline';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
+import { rnyomiMihon } from '../data/mihon/MihonNative';
 import { aheadToQueue, newChaptersToQueue } from '../domain/downloads/automation';
 import { Downloader } from '../domain/downloads/Downloader';
 import { joinPath } from '../domain/files/FileSystem';
@@ -63,13 +64,15 @@ export function createServices(db: Database): Services {
     hostVersion: APP_VERSION,
     allowLocalHttp: __DEV__,
     refreshHours: () => settings.get('browse.repoRefreshHours'),
+    mihon: rnyomiMihon(), // MHN-02: Mihon extension APKs
   });
-  const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb));
+  const sources = new SourceGatewayImpl(db, host, (cb) => plugins.subscribe(cb), Date.now, rnyomiMihon);
   const library = new LibraryStore(db);
   library.collectGarbage(); // DAT-04
   // App storage plus user-picked SAF folders (downloads.location, local.folders).
   const fs = new RoutingFileSystem(new ExpoFileSystem(), new SafFileSystem(openSafTree));
-  const fetchBytes = cachingFetchBytes(fetchBytesWith((...a) => fetch(...a))); // DL-04 reuse
+  // DL-04 reuse. file:// requests are pages a Mihon source already fetched natively (MHN-05).
+  const fetchBytes = cachingFetchBytes(withFileUris(fs, fetchBytesWith((...a) => fetch(...a))));
   const root = defaultRoot();
   const local = new LocalSource(fs, () => [joinPath(root, 'local'), ...settings.get('local.folders')]);
   sources.setLocalSource(local);

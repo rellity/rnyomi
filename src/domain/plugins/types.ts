@@ -13,6 +13,15 @@ export interface PluginListing {
   sha256: string;
   sources: { key: string; name: string; lang: string }[];
   minHostVersion: string | null;
+  /** Set for Mihon extension APKs (MHN-01); `sha256` then holds the repo's signing-key fingerprint. */
+  mihon?: MihonListing;
+}
+
+export interface MihonListing {
+  pkg: string;
+  versionCode: number;
+  signingKey: string;
+  contentWarning: 'safe' | 'mixed' | 'nsfw';
 }
 
 export interface RepoIndex {
@@ -95,7 +104,7 @@ export class RepoValidationError extends Error {
 
 export class InstallError extends Error {
   constructor(
-    readonly reason: 'download' | 'hash' | 'api_version' | 'load' | 'meta' | 'storage' | 'not_found' | 'host_version',
+    readonly reason: 'download' | 'hash' | 'api_version' | 'load' | 'meta' | 'storage' | 'not_found' | 'host_version' | 'signature' | 'unavailable',
     message: string,
   ) {
     super(message);

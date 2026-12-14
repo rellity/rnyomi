@@ -33,6 +33,18 @@ export const fetchBytesWith =
     return new Uint8Array(await res.arrayBuffer());
   };
 
+/** Reads file:// requests from disk instead of the network (MHN-05). */
+export const withFileUris =
+  (fs: { readBytes(path: string): Promise<Uint8Array> }, inner: FetchBytes): FetchBytes =>
+  async (req, signal) => {
+    if (!req.url.startsWith('file://')) return inner(req, signal);
+    try {
+      return await fs.readBytes(decodeURIComponent(req.url.slice('file://'.length)));
+    } catch (e) {
+      throw new SourceError('NETWORK', e instanceof Error ? e.message : String(e));
+    }
+  };
+
 /** Detects the image type from magic bytes (RDR-10). */
 export const sniffMime = sniffImageMime;
 

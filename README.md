@@ -1,6 +1,6 @@
 # rnyomi
 
-An Android manga reader built in React Native. It is a clean-room implementation of the spec in [`docs/spec/`](docs/spec/README.md). Read [`docs/spec/01-clean-room.md`](docs/spec/01-clean-room.md) before contributing.
+An Android manga reader built in React Native. It follows the spec in [`docs/spec/`](docs/spec/README.md). It can run Mihon/Tachiyomi extensions and contains Apache-2.0 code from Mihon; see [`docs/spec/01-provenance.md`](docs/spec/01-provenance.md) and [`NOTICE`](NOTICE).
 
 **Status:** milestone **M0 (foundations)**. That covers the navigation shell, theming, the SQLite schema v1 with its migration runner and recovery screen, the settings registry and screens, lint layer rules and CI. See [`docs/spec/07-milestones.md`](docs/spec/07-milestones.md).
 
@@ -20,7 +20,7 @@ An Android manga reader built in React Native. It is a clean-room implementation
 | `npm run lint` | ESLint, including the ARC-01 layer rules |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Jest unit and component tests |
-| `npm run check:denylist` | Clean-room denylist scan (NFR-24) |
+| `npm run check:provenance` | Attribution headers on vendored code (NFR-24) |
 | `npm run check:trace` | Requirement-ID traceability between the spec, 08-acceptance and tests |
 | `npm run ci` | All of the above checks, as run in GitHub Actions |
 

@@ -3,7 +3,7 @@
 Each milestone is shippable as an internal build. "Exit criteria" are the acceptance IDs that must pass ([08](08-acceptance.md)), plus the notes below.
 
 ## M0 — Foundations
-- Expo prebuild project, New Architecture, TypeScript strict, ESLint with layer rules, CI (lint, typecheck, Jest, clean-room denylist).
+- Expo prebuild project, New Architecture, TypeScript strict, ESLint with layer rules, CI (lint, typecheck, Jest, provenance check).
 - Navigation shell: 4 tabs, stacks, deep-link config, theme tokens, light/dark/AMOLED.
 - SQLite + Drizzle schema v1 + migration runner + recovery screen.
 - Settings registry and screens (stored values only, no feature wiring yet).

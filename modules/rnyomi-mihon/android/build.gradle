@@ -1,0 +1,47 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.rnyomi'
+version = '1.0.0'
+
+android {
+  namespace "dev.rnyomi.mihon"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    // Extensions load host classes by name, so R8 must keep them (applied to the app).
+    consumerProguardFiles 'consumer-proguard.pro'
+  }
+}
+
+// Mihon's sources use context parameters and kotlin.time.Instant.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    freeCompilerArgs.addAll('-Xcontext-parameters', '-opt-in=kotlin.time.ExperimentalTime')
+  }
+}
+
+// Versions follow what keiyoushi extensions are compiled against (extensions-source
+// gradle/libs.versions.toml, "common" bundle) so they link at runtime.
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation 'androidx.core:core-ktx:1.16.0'
+
+  api 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
+  api 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+  api 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
+  api 'org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.11.0'
+  api 'org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0'
+  api 'com.squareup.okhttp3:okhttp:5.4.0'
+  api 'com.squareup.okhttp3:okhttp-brotli:5.4.0'
+  api 'com.squareup.okhttp3:okhttp-zstd:5.4.0'
+  api 'com.squareup.zstd:zstd-kmp-okio:0.4.0'
+  api 'org.jsoup:jsoup:1.22.2'
+  api 'org.jspecify:jspecify:1.0.1'
+  api 'uy.kohesive.injekt:injekt-core:1.16.1'
+  api 'io.reactivex:rxjava:1.3.8'
+  api 'androidx.preference:preference-ktx:1.2.1'
+  api 'com.github.zhanghai.quickjs-java:quickjs-android:547f5b1597'
+}

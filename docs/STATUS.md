@@ -223,3 +223,22 @@ This round closed the gaps listed in the M5 final report. None of it has run on 
   - Maven Central can rate-limit (HTTP 429) on a cold cache. Retrying is enough.
 - Fixed during this round: concurrent `tiles.json` writes when pages download in parallel. Overlapping writes could corrupt the sidecar; they are now chained per chapter.
 - **Read time (HIS-05):** reading time now shows per chapter (series details), per series (History rows and series details) and overall (History tab). Series and overall totals survive clearing history (migration 5).
+
+## Mihon extension support (December 2026)
+- The owner chose to run Mihon/Tachiyomi extensions so the keiyoushi repo works. Clean-room status is **retired**: see [01-provenance](spec/01-provenance.md) and `NOTICE`. The denylist check became a provenance check (NFR-24). It requires a `// Vendored from …` header on every file copied from Mihon.
+- **Native host** `modules/rnyomi-mihon`:
+  - Vendored Mihon code: the source API, the network helpers (no WebView Cloudflare solver) and the delegate-last class loader.
+  - Host services: OkHttp 5.4, Jsoup 1.22, kotlinx-serialization 1.11, coroutines 1.11, Injekt 1.16.1, RxJava 1, QuickJS (jitpack) and androidx.preference. R8 keep rules ship as consumer rules.
+  - `ExtensionStore` installs a downloaded APK only if it declares lib 1.6 and is signed with the repo's key. The APK is stored read-only in `files/exts`, and its sources are loaded into the process.
+  - `SourceBridge` exposes popular, latest, search with filters, details, chapters, pages, images and web URL to JS. Images are fetched with the source's own client into `cache/mihon-images`.
+- **JS side:**
+  - `mihonIndex.ts` decodes repo.json → index_v2 (gzipped protobuf or JSON) and legacy index.min.json.
+  - `PluginManager` treats each extension as a plugin `mihon:<pkg>`, with sources `mihon:<pkg>/<id>`.
+  - `SourceGatewayImpl` hands out a `MihonSource`, so browse, details, reader, downloads and refresh work unchanged.
+  - The plugin list gained a search box, because keiyoushi alone lists 1,728 extensions.
+- Spec: [04b-mihon-extensions](spec/04b-mihon-extensions.md) (MHN-01..08).
+- **Not yet supported (MHN-07):**
+  - extension settings screens;
+  - the Cloudflare/WebView solver (challenges show as HTTP 403/503);
+  - shared, system-installed extensions.
+- **Unverified:** nothing has run on a device yet.

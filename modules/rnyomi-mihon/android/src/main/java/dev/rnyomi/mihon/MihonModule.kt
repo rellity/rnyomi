@@ -1,0 +1,81 @@
+package dev.rnyomi.mihon
+
+import android.content.Context
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+
+/** JS entry point ("RnyomiMihon"): install/list/uninstall extensions and call their sources. */
+class MihonModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.AppContextLost()
+
+  /** Runs on IO and rethrows failures with their rnyomi error code. */
+  private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+    try {
+      ExtensionStore.init(context)
+      block()
+    } catch (e: MihonException) {
+      throw CodedException(e.code, e.message, e)
+    }
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("RnyomiMihon")
+
+    Constants("supportedLibVersions" to ExtensionStore.SUPPORTED_LIB_VERSIONS.map { it.toString() })
+
+    AsyncFunction("installed") Coroutine { ->
+      io {
+        val (ok, bad) = ExtensionStore.all()
+        mapOf("loaded" to ok.map { ExtensionStore.describe(it) }, "failed" to bad.map { ExtensionStore.describe(it) })
+      }
+    }
+
+    /** Downloads an APK, checks it against the repo's signing keys and installs it. */
+    AsyncFunction("install") Coroutine { apkUrl: String, trustedKeys: List<String>, expectedPkg: String? ->
+      io {
+        val dir = File(context.cacheDir, "mihon-apk").apply { mkdirs() }
+        val apk = File(dir, "${System.nanoTime()}.apk")
+        try {
+          val req = Request.Builder().url(apkUrl).build()
+          try {
+            HostServices.network.client.newCall(req).execute().use { res ->
+              if (!res.isSuccessful) throw MihonException("download", "HTTP ${res.code}")
+              apk.outputStream().use { res.body.byteStream().copyTo(it) }
+            }
+          } catch (e: MihonException) {
+            throw e
+          } catch (e: Exception) {
+            throw MihonException("download", e.message ?: e.javaClass.simpleName, e)
+          }
+          ExtensionStore.describe(ExtensionStore.install(apk, trustedKeys.map { it.lowercase() }, expectedPkg))
+        } finally {
+          apk.delete()
+        }
+      }
+    }
+
+    AsyncFunction("uninstall") Coroutine { pkg: String -> io { ExtensionStore.uninstall(pkg) } }
+
+    AsyncFunction("popular") Coroutine { id: String, page: Int -> io { SourceBridge.popular(id, page) } }
+    AsyncFunction("latest") Coroutine { id: String, page: Int -> io { SourceBridge.latest(id, page) } }
+    AsyncFunction("search") Coroutine { id: String, query: String, page: Int, states: List<Map<String, Any?>> ->
+      io { SourceBridge.search(id, query, page, states) }
+    }
+    AsyncFunction("filters") Coroutine { id: String -> io { SourceBridge.filters(id) } }
+    AsyncFunction("details") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.details(id, manga) } }
+    AsyncFunction("chapters") Coroutine { id: String, manga: Map<String, Any?> -> io { SourceBridge.chapters(id, manga) } }
+    AsyncFunction("pages") Coroutine { id: String, chapter: Map<String, Any?> -> io { SourceBridge.pages(id, chapter) } }
+    AsyncFunction("image") Coroutine { id: String, pageUrl: String, imageUrl: String? ->
+      io { SourceBridge.image(context, id, pageUrl, imageUrl) }
+    }
+    AsyncFunction("webUrl") Coroutine { id: String, mangaUrl: String -> io { SourceBridge.webUrl(id, mangaUrl) } }
+  }
+}

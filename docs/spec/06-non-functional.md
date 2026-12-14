@@ -45,4 +45,4 @@
 
 ## Maintainability
 - **NFR-23** TypeScript strict; ESLint plus layer rules (ARC-01); unit test coverage ≥ 80 % for `domain/` and `data/`; every requirement ID in [08-acceptance.md](08-acceptance.md) has at least one automated test or a documented manual test.
-- **NFR-24** The clean-room denylist check ([01](01-clean-room.md)) runs in CI and fails the build if it finds a match.
+- **NFR-24** Every file copied from another project carries a `// Vendored from <upstream> (<licence>)` header and its upstream is listed in `NOTICE`. A CI script ([01](01-provenance.md)) checks this and fails the build otherwise.

@@ -67,11 +67,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-vm-modules --no-warnings=ExperimentalWarning node_modules/jest/bin/jest.js",
-    "check:denylist": "node tools/check-denylist.mjs",
+    "check:provenance": "node tools/check-provenance.mjs",
     "check:trace": "node tools/trace-ids.mjs",
     "check:apk": "node tools/check-apk-size.mjs",
     "test:coverage": "npm test -- --ci --coverage --coverageReporters=text-summary",
-    "ci": "npm run lint && npm run typecheck && npm run test:coverage && npm run check:denylist && npm run check:trace && npm run check:apk"
+    "ci": "npm run lint && npm run typecheck && npm run test:coverage && npm run check:provenance && npm run check:trace && npm run check:apk"
   },
   "private": true
 }

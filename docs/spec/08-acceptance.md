@@ -15,6 +15,18 @@
 
 Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 
+## Mihon extensions
+| ID | Criterion | Levels |
+|---|---|---|
+| MHN-01 | repo.json → index_v2, a gzipped protobuf store, a JSON store and a legacy index.min.json all list `mihon:<pkg>` plugins with versions, languages, NSFW and source ids; an rnyomi index is still parsed as before | U |
+| MHN-02 | Install passes the repo's signing key and package to the native host and persists the plugin and its sources only on success; native failure codes map to install errors; uninstall removes the APK; startup marks unloadable extensions failed | U, N, M |
+| MHN-03 | Popular/latest/search/details/chapters/pages go to the native host by source id and map results; native error codes become SourceError codes | U |
+| MHN-04 | Mihon filters map to rnyomi filters and values round-trip to native states by path | U |
+| MHN-05 | Pages and covers are fetched natively and read from file:// URIs by the reader and downloader | U, M |
+| MHN-06 | A keiyoushi extension (e.g. an English source) installs, browses, opens details, lists chapters and reads pages on a device; the release APK keeps the host classes | M |
+| MHN-07 | Extension settings and the Cloudflare solver are listed as unsupported in the docs | M |
+| MHN-08 | Without the native module, Mihon listings show as incompatible and install fails with "not supported in this build" | U |
+
 ## Data model
 | ID | Criterion | Levels |
 |---|---|---|
@@ -192,7 +204,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | NFR-21 | Incognito plus secure screen blocks screenshots | M |
 | NFR-22 | NSFW covers never requested when hidden (network capture) | E |
 | NFR-23 | Coverage gate and ID-to-test mapping report in CI | U (CI script) |
-| NFR-24 | Denylist check fails on an injected identifier | U (CI script) |
+| NFR-24 | Provenance check fails on a vendored file without a header, or with an upstream missing from NOTICE | U (CI script) |
 
 ## Traceability
 A CI script (`tools/trace-ids.ts`) parses every `**XXX-NN**` definition in the spec and every `@req XXX-NN` tag in test files, then fails if:

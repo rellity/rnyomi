@@ -1,0 +1,7 @@
+{
+  "name": "rnyomi-mihon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs Mihon/Tachiyomi extension APKs (lib 1.6) inside rnyomi: installer, class loader and source bridge.",
+  "main": "index.js"
+}

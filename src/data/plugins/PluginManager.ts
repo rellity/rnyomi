@@ -3,6 +3,7 @@
  * the domain PluginService used by the Browse feature.
  */
 import { MAX_INDEX_BYTES, normalizeRepoUrl, parseRepoIndex } from '../../domain/plugins/repoIndex';
+import { isMihonLibSupported, isMihonPluginId, legacyEntriesToIndex, legacyLang, parseMihonDocument } from '../../domain/plugins/mihonIndex';
 import { compareSemver, isApiSupported, parseSemver } from '../../domain/plugins/semver';
 import {
   InstallError,
@@ -37,8 +38,27 @@ export interface PluginManagerOptions {
   allowLocalHttp: boolean;
   /** Hours after which a repo index is considered stale. */
   refreshHours: () => number;
+  /** Native host for Mihon extension APKs (MHN-02); null where it isn't built in. */
+  mihon?: MihonInstaller | null;
   now?: () => number;
 }
+
+/** The part of the native Mihon host the plugin manager needs. */
+export interface MihonInstaller {
+  install(apkUrl: string, trustedKeys: string[], expectedPkg: string | null): Promise<{
+    pkg: string;
+    versionName: string;
+    lib: string;
+    contentWarning: number;
+    signatures: string[];
+    sources: { id: string; name: string; lang: string; baseUrl: string | null; supportsLatest: boolean }[];
+  }>;
+  uninstall(pkg: string): Promise<void>;
+  installed(): Promise<{ loaded: { pkg: string }[]; failed: { pkg: string; error: string }[] }>;
+}
+
+const INSTALL_REASONS = ['download', 'hash', 'api_version', 'load', 'meta', 'storage', 'not_found', 'host_version', 'signature', 'unavailable'] as const;
+const pkgOf = (pluginId: string) => pluginId.slice(pluginId.indexOf(':') + 1);
 
 interface RepoRow {
   id: number;
@@ -89,6 +109,27 @@ export class PluginManager implements PluginService {
   constructor(private readonly o: PluginManagerOptions) {
     this.now = o.now ?? Date.now;
     this.markIncompatibleInstalled();
+    this.ready = this.reconcileMihon().catch(() => undefined);
+  }
+
+  /** Resolves once installed Mihon extensions have been checked against the native host. */
+  readonly ready: Promise<void>;
+
+  /** MHN-02: extensions the native host couldn't load are shown as failed (and vice versa). */
+  private async reconcileMihon(): Promise<void> {
+    const rows = this.o.db.all<{ id: string; status: string }>('SELECT id, status FROM plugin').filter((p) => isMihonPluginId(p.id));
+    if (rows.length === 0) return;
+    const state = this.o.mihon ? await this.o.mihon.installed() : { loaded: [], failed: [] };
+    const ok = new Set(state.loaded.map((e) => e.pkg));
+    let dirty = false;
+    for (const r of rows) {
+      const want = ok.has(pkgOf(r.id)) ? 'ok' : this.o.mihon ? 'load_failed' : 'incompatible';
+      if (want !== r.status) {
+        this.o.db.run('UPDATE plugin SET status = ? WHERE id = ?', [want, r.id]);
+        dirty = true;
+      }
+    }
+    if (dirty) this.changed();
   }
 
   // ---- observation ---------------------------------------------------------
@@ -143,6 +184,10 @@ export class PluginManager implements PluginService {
   }
 
   private compatibility(l: PluginListing): string | null {
+    if (l.mihon) {
+      if (!this.o.mihon) return 'mihon_unavailable';
+      return isMihonLibSupported(l.apiVersion) ? null : 'api_version';
+    }
     if (!isApiSupported(l.apiVersion)) return 'api_version';
     if (l.minHostVersion && parseSemver(this.o.hostVersion) && compareSemver(l.minHostVersion, this.o.hostVersion) > 0) return 'host_version';
     return null;
@@ -187,6 +232,7 @@ export class PluginManager implements PluginService {
   /** PLG-06: plugins installed under an older host API stay but are marked incompatible. */
   private markIncompatibleInstalled(): void {
     for (const p of this.o.db.all<{ id: string; apiVersion: string; status: string }>('SELECT id, apiVersion, status FROM plugin')) {
+      if (isMihonPluginId(p.id)) continue; // checked by reconcileMihon
       const want = isApiSupported(p.apiVersion) ? (p.status === 'incompatible' ? 'ok' : p.status) : 'incompatible';
       if (want !== p.status) this.o.db.run('UPDATE plugin SET status = ? WHERE id = ?', [want, p.id]);
     }
@@ -194,9 +240,38 @@ export class PluginManager implements PluginService {
 
   // ---- repos -----------------------------------------------------------------
 
+  /**
+   * Fetches a repo: an rnyomi plugin index, or a Mihon extension store in any of its
+   * forms (repo.json, index_v2 protobuf, legacy index.min.json) (MHN-01).
+   */
   private async fetchIndex(url: string): Promise<RepoIndex> {
     const bytes = await fetchLimited(this.o.fetch, url, MAX_INDEX_BYTES);
-    return parseRepoIndex(utf8Decode(bytes), url);
+    const doc = parseMihonDocument(bytes);
+    switch (doc.type) {
+      case 'notMihon':
+        return parseRepoIndex(utf8Decode(bytes), url);
+      case 'store':
+        return doc.index;
+      case 'repoJson': {
+        if (doc.indexV2) {
+          const store = parseMihonDocument(await fetchLimited(this.o.fetch, new URL(doc.indexV2, url).toString(), MAX_INDEX_BYTES));
+          if (store.type !== 'store') throw new RepoValidationError(['index_v2 is not an extension store']);
+          return doc.name ? { ...store.index, name: doc.name } : store.index;
+        }
+        if (!doc.signingKey) throw new RepoValidationError(['repo.json has no signing key']);
+        const base = url.slice(0, url.lastIndexOf('/'));
+        const list = parseMihonDocument(await fetchLimited(this.o.fetch, `${base}/index.min.json`, MAX_INDEX_BYTES));
+        if (list.type !== 'legacyList') throw new RepoValidationError(['index.min.json is not an extension list']);
+        return legacyEntriesToIndex(list.entries, base, doc.name ?? new URL(url).host, doc.signingKey);
+      }
+      case 'legacyList': {
+        if (!url.endsWith('/index.min.json')) throw new RepoValidationError(['use the repo.json URL']);
+        const base = url.slice(0, -'/index.min.json'.length);
+        const meta = parseMihonDocument(await fetchLimited(this.o.fetch, `${base}/repo.json`, MAX_INDEX_BYTES));
+        if (meta.type !== 'repoJson' || !meta.signingKey) throw new RepoValidationError(['repo.json has no signing key']);
+        return legacyEntriesToIndex(doc.entries, base, meta.name ?? new URL(url).host, meta.signingKey);
+      }
+    }
   }
 
   async addRepo(input: string): Promise<RepoEntry> {
@@ -295,10 +370,66 @@ export class PluginManager implements PluginService {
     });
   }
 
+  /** MHN-02: the native host downloads, verifies the signing key and loads the APK. */
+  private async installMihon(l: PluginListing & { mihon: NonNullable<PluginListing['mihon']> }, repoId: number): Promise<void> {
+    if (!this.o.mihon) throw new InstallError('unavailable', l.id);
+    let ext;
+    try {
+      ext = await this.o.mihon.install(l.bundleUrl, [l.mihon.signingKey], l.mihon.pkg);
+    } catch (e) {
+      const code = (e as { code?: unknown } | null)?.code;
+      const reason = INSTALL_REASONS.find((r) => r === code) ?? 'load';
+      throw new InstallError(reason, e instanceof Error ? e.message : String(e));
+    }
+    try {
+      this.persist(
+        { id: l.id, repoId, name: l.name, version: ext.versionName, apiVersion: ext.lib, lang: l.lang, nsfw: l.nsfw || ext.contentWarning === 2, sha256: ext.signatures[0] ?? l.sha256, path: l.id, iconUrl: l.iconUrl },
+        ext.sources.map((s) => ({ key: s.id, name: s.name, lang: legacyLang(s.lang), baseUrl: s.baseUrl, supportsLatest: s.supportsLatest })),
+      );
+    } catch (e) {
+      await this.o.mihon.uninstall(ext.pkg).catch(() => undefined);
+      throw new InstallError('storage', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  private persist(
+    p: { id: string; repoId: number; name: string; version: string; apiVersion: string; lang: string; nsfw: boolean; sha256: string; path: string; iconUrl: string | null },
+    sources: { key: string; name: string; lang: string; baseUrl?: string | null; supportsLatest?: boolean }[],
+  ): void {
+    this.o.db.transaction(() => {
+      this.o.db.run(
+        `INSERT INTO plugin (id, repoId, name, version, apiVersion, lang, nsfw, sha256, bundlePath, iconPath, enabled, installedAt, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ok')
+         ON CONFLICT(id) DO UPDATE SET repoId = excluded.repoId, name = excluded.name, version = excluded.version,
+           apiVersion = excluded.apiVersion, lang = excluded.lang, nsfw = excluded.nsfw, sha256 = excluded.sha256,
+           bundlePath = excluded.bundlePath, iconPath = excluded.iconPath, status = 'ok'`,
+        [p.id, p.repoId, p.name, p.version, p.apiVersion, p.lang, p.nsfw ? 1 : 0, p.sha256, p.path, p.iconUrl, this.now()],
+      );
+      for (const s of sources) {
+        this.o.db.run(
+          `INSERT INTO source (id, pluginId, name, lang, baseUrl, supportsLatest) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET pluginId = excluded.pluginId, name = excluded.name, lang = excluded.lang,
+             baseUrl = excluded.baseUrl, supportsLatest = excluded.supportsLatest`,
+          [sourceIdOf(p.id, s.key), p.id, s.name, s.lang, s.baseUrl ?? null, s.supportsLatest ? 1 : 0],
+        );
+      }
+      // Sources dropped by a new version become "missing" (data kept, DAT-02).
+      const keep = sources.map((s) => sourceIdOf(p.id, s.key));
+      for (const old of this.o.db.all<{ id: string }>('SELECT id FROM source WHERE pluginId = ?', [p.id])) {
+        if (!keep.includes(old.id)) this.o.db.run('UPDATE source SET pluginId = NULL WHERE id = ?', [old.id]);
+      }
+    });
+  }
+
   /** PLG-04/05: download, verify, load, then persist atomically. Nothing persists on failure. */
   private async installListing(l: PluginListing, repoId: number, previousVersion: string | null): Promise<void> {
     const reason = this.compatibility(l);
+    if (reason === 'mihon_unavailable') throw new InstallError('unavailable', l.id);
     if (reason) throw new InstallError(reason === 'api_version' ? 'api_version' : 'host_version', `${l.id} ${l.apiVersion}`);
+    if (l.mihon) {
+      await this.installMihon({ ...l, mihon: l.mihon }, repoId);
+      return;
+    }
 
     let bytes: Uint8Array;
     try {
@@ -329,29 +460,10 @@ export class PluginManager implements PluginService {
     }
 
     try {
-      this.o.db.transaction(() => {
-        this.o.db.run(
-          `INSERT INTO plugin (id, repoId, name, version, apiVersion, lang, nsfw, sha256, bundlePath, iconPath, enabled, installedAt, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'ok')
-           ON CONFLICT(id) DO UPDATE SET repoId = excluded.repoId, name = excluded.name, version = excluded.version,
-             apiVersion = excluded.apiVersion, lang = excluded.lang, nsfw = excluded.nsfw, sha256 = excluded.sha256,
-             bundlePath = excluded.bundlePath, iconPath = excluded.iconPath, status = 'ok'`,
-          [l.id, repoId, l.name, l.version, l.apiVersion, l.lang, l.nsfw ? 1 : 0, l.sha256, path, l.iconUrl, this.now()],
-        );
-        for (const s of meta.sources) {
-          this.o.db.run(
-            `INSERT INTO source (id, pluginId, name, lang, baseUrl, supportsLatest) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET pluginId = excluded.pluginId, name = excluded.name, lang = excluded.lang,
-               baseUrl = excluded.baseUrl, supportsLatest = excluded.supportsLatest`,
-            [sourceIdOf(l.id, s.key), l.id, s.name, s.lang, s.baseUrl ?? null, s.supportsLatest ? 1 : 0],
-          );
-        }
-        // Sources dropped by a new version become "missing" (data kept, DAT-02).
-        const keep = meta.sources.map((s) => sourceIdOf(l.id, s.key));
-        for (const old of this.o.db.all<{ id: string }>('SELECT id FROM source WHERE pluginId = ?', [l.id])) {
-          if (!keep.includes(old.id)) this.o.db.run('UPDATE source SET pluginId = NULL WHERE id = ?', [old.id]);
-        }
-      });
+      this.persist(
+        { id: l.id, repoId, name: l.name, version: l.version, apiVersion: l.apiVersion, lang: l.lang, nsfw: l.nsfw, sha256: l.sha256, path, iconUrl: l.iconUrl },
+        meta.sources,
+      );
     } catch (e) {
       await this.o.bundles.remove(versionDir(l.id, l.version)).catch(() => undefined);
       throw new InstallError('storage', e instanceof Error ? e.message : String(e));
@@ -375,7 +487,8 @@ export class PluginManager implements PluginService {
         this.o.db.run('DELETE FROM plugin WHERE id = ?', [pluginId]);
       });
       sources.forEach((id) => this.o.host.clearPrefCache(id));
-      await this.o.bundles.remove(pluginDir(pluginId)).catch(() => undefined);
+      if (isMihonPluginId(pluginId)) await this.o.mihon?.uninstall(pkgOf(pluginId)).catch(() => undefined);
+      else await this.o.bundles.remove(pluginDir(pluginId)).catch(() => undefined);
     });
   }
 
@@ -401,6 +514,7 @@ export class PluginManager implements PluginService {
   }
 
   async getPreferences(sourceId: string): Promise<PreferenceDef[]> {
+    if (isMihonPluginId(this.sourceInfo(sourceId).pluginId)) return []; // MHN-07: not yet
     const defs = await this.o.host.source(this.sourceInfo(sourceId)).getPreferences();
     this.o.host.markSecretKeys(sourceId, defs.filter((d) => d.type === 'text' && d.secret).map((d) => d.key)); // NFR-18
     return defs;

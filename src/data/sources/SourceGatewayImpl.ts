@@ -4,6 +4,9 @@ import type { SourceEntry, SourceGateway } from '../../domain/sources/SourceGate
 import type { Source } from '../../domain/sources/types';
 import type { Database } from '../db/driver';
 import type { PluginHost } from '../plugins/PluginHost';
+import { isMihonPluginId } from '../../domain/plugins/mihonIndex';
+import type { RnyomiMihonModule } from '../mihon/MihonNative';
+import { MihonSource } from '../mihon/MihonSource';
 
 interface Row {
   id: string;
@@ -23,6 +26,7 @@ export class SourceGatewayImpl implements SourceGateway {
   private listeners = new Set<() => void>();
   private cache: SourceEntry[] | null = null;
   private local: Source | null = null;
+  private mihonSources = new Map<string, MihonSource>();
 
   constructor(
     private readonly db: Database,
@@ -30,6 +34,8 @@ export class SourceGatewayImpl implements SourceGateway {
     /** Fires when plugins are installed, removed or toggled. */
     pluginChanges: (cb: () => void) => () => void,
     private readonly now: () => number = Date.now,
+    /** Native host for Mihon extension sources (MHN-03). */
+    private readonly mihon: () => RnyomiMihonModule | null = () => null,
   ) {
     pluginChanges(() => this.changed());
   }
@@ -42,6 +48,7 @@ export class SourceGatewayImpl implements SourceGateway {
 
   private changed(): void {
     this.cache = null;
+    this.mihonSources.clear();
     this.listeners.forEach((l) => l());
   }
 
@@ -80,6 +87,13 @@ export class SourceGatewayImpl implements SourceGateway {
     const e = this.info(sourceId);
     if (!e?.available) throw new SourceError('SOURCE_MISSING', sourceId);
     if (sourceId === 'local') return this.local!;
+    if (isMihonPluginId(e.pluginId)) {
+      const native = this.mihon();
+      if (!native) throw new SourceError('SOURCE_MISSING', sourceId);
+      let s = this.mihonSources.get(sourceId);
+      if (!s) this.mihonSources.set(sourceId, (s = new MihonSource(native, e)));
+      return s;
+    }
     return this.host.source(e);
   }
 

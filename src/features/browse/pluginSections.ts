@@ -6,6 +6,8 @@ export interface PluginFilter {
   languages: readonly string[];
   showNsfw: boolean;
   deviceLanguage: string;
+  /** Name filter (BRW-13); empty shows everything. */
+  query?: string;
 }
 
 export interface PluginSections {
@@ -31,7 +33,9 @@ const visible = (p: PluginListing | InstalledPlugin, f: PluginFilter) => f.showN
 export function buildPluginSections(catalog: PluginCatalog, f: PluginFilter): PluginSections {
   const out: PluginSections = { updates: [], installed: [], available: [], problems: [] };
   const groups = new Map<string, Extract<PluginRowState, { kind: 'available' }>[]>();
+  const q = f.query?.trim().toLowerCase() ?? '';
   for (const row of catalog.rows) {
+    if (q && !(row.kind === 'installed' ? row.plugin.name : row.listing.name).toLowerCase().includes(q)) continue;
     if (row.kind === 'installed') {
       if (row.plugin.status !== 'ok') out.problems.push(row);
       else if (row.update) out.updates.push(row);

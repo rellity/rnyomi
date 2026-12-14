@@ -1,18 +1,19 @@
 # rnyomi — Product & Engineering Specification
 
 > **rnyomi** is an Android manga reader built in React Native. The name is always written in lower case.
-> It is a **clean-room** implementation. This specification describes behaviour only.
-> Read [01-clean-room.md](01-clean-room.md) before contributing.
+> It runs two kinds of source: its own sandboxed JS plugins and Mihon/Tachiyomi extension APKs (see [04](04-plugin-system.md) and [04b](04b-mihon-extensions.md)).
+> Read [01-provenance.md](01-provenance.md) before contributing.
 
 ## Reading order
 
 | # | Document | What it answers |
 |---|---|---|
 | 0 | [00-overview.md](00-overview.md) | What we are building, for whom, and what is out of scope |
-| 1 | [01-clean-room.md](01-clean-room.md) | The rules every contributor follows |
+| 1 | [01-provenance.md](01-provenance.md) | Where the code comes from, licences and attribution |
 | 2 | [02-architecture.md](02-architecture.md) | Stack, layers, module boundaries, threading, errors |
 | 3 | [03-data-model.md](03-data-model.md) | SQLite schema, sync rules, file layout |
 | 4 | [04-plugin-system.md](04-plugin-system.md) | How content sources are packaged, installed, sandboxed and called |
+| 4b | [04b-mihon-extensions.md](04b-mihon-extensions.md) | Running Mihon/Tachiyomi extension APKs |
 | 5 | [05-features/](05-features/) | Behaviour of each user-facing feature |
 | 6 | [06-non-functional.md](06-non-functional.md) | Performance, offline, accessibility, security, privacy |
 | 7 | [07-milestones.md](07-milestones.md) | Build order and exit criteria |
