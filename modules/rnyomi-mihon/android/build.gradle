@@ -48,6 +48,10 @@ dependencies {
   api 'com.squareup.okhttp3:okhttp:5.4.0'
   api 'com.squareup.okhttp3:okhttp-brotli:5.4.0'
   api 'com.squareup.okhttp3:okhttp-zstd:5.4.0'
+  // React Native's cookie handling (okhttp3.JavaNetCookieJar) comes from okhttp-urlconnection 4.x,
+  // which calls okhttp3.internal.Util; OkHttp 5 removed it, so any request to a site that had set
+  // a cookie crashed the app on the OkHttp thread. The 5.x artifact is built against OkHttp 5.
+  api 'com.squareup.okhttp3:okhttp-urlconnection:5.4.0'
   api 'com.squareup.zstd:zstd-kmp-okio:0.4.0'
   api 'org.jsoup:jsoup:1.22.2'
   api 'org.jspecify:jspecify:1.0.1'
