@@ -123,7 +123,14 @@ export function Chip({ label, selected, onPress, dot, testID }: { label: string;
 
 export function ChipRow({ children }: { children: ReactNode }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}>
+    // flexGrow 0: a horizontal ScrollView in a column otherwise takes the free height (e.g. while
+    // the grid below is still loading) and stretches the chips with it.
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0, flexShrink: 0 }}
+      contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, alignItems: 'center' }}
+    >
       {children}
     </ScrollView>
   );
