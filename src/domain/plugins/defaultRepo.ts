@@ -1,6 +1,6 @@
 /**
- * The rnyomi plugin repo (PLG-27): JS plugins published from github.com/rellity/ext to GitHub
- * Pages. Added on first run by migration 0006; plugin fixes ship by pushing there, without an
- * app release.
+ * The rnyomi plugin repo (PLG-27): JS plugins in github.com/rellity/ext, whose built index.json
+ * and bundles/ are read raw from its main branch. Added once on first run (PluginManager
+ * addDefaultRepo); plugin fixes ship by pushing there, without an app release.
  */
-export const DEFAULT_REPO_URL = 'https://rellity.github.io/ext/index.json';
+export const DEFAULT_REPO_URL = 'https://raw.githubusercontent.com/rellity/ext/main/index.json';
