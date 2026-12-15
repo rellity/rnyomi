@@ -88,10 +88,12 @@ export function PageView({
   const pageCrop = cropBorders && crop?.key === key ? crop.crop : NO_CROP;
   const pageSlices = slices?.key === key ? slices.list : null;
   const readyImage = current.status === 'ready' ? current.image : null;
+  // RDR-10: animated pages play as they are; cropping, background detection and slicing work on one frame.
+  const animated = !!readyImage?.animated;
 
   // Crop borders / automatic background: analyse the loaded page natively.
   useEffect(() => {
-    if (!readyImage || !tools || (!cropBorders && !wantAnalysis)) return;
+    if (!readyImage || !tools || animated || (!cropBorders && !wantAnalysis)) return;
     let live = true;
     void tools.analyze(readyImage).then((a) => {
       if (!live || !a) return;
@@ -102,18 +104,18 @@ export function PageView({
     return () => {
       live = false;
     };
-  }, [readyImage, tools, cropBorders, wantAnalysis, key, onAnalysis]);
+  }, [readyImage, tools, animated, cropBorders, wantAnalysis, key, onAnalysis]);
 
   // ARC-04: very large pages are shown as region-decoded slices.
   const huge = size !== null && needsSlicing(size.w, size.h);
   useEffect(() => {
-    if (!readyImage || !tools || !huge || readyImage.tiles) return;
+    if (!readyImage || !tools || !huge || animated || readyImage.tiles) return;
     let live = true;
     void tools.slices(readyImage).then((list) => live && list && list.length > 0 && setSlices({ key, list }));
     return () => {
       live = false;
     };
-  }, [readyImage, tools, huge, key]);
+  }, [readyImage, tools, huge, animated, key]);
 
   const sizeW = size?.w ?? 0;
   const sizeH = size?.h ?? 0;

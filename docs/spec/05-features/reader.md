@@ -78,7 +78,7 @@ Show a chapter's pages quickly and comfortably, keep progress saved, and move be
 - **RDR-09** Each page shows its own state: *loading* (centred spinner with byte progress when Content-Length is known), *loaded*, or *error* (message plus *Retry*; for `CHALLENGE`, *Open in WebView*). One failed page MUST NOT stop the others from loading.
 - Pages that need `resolvePage` (lazy `pageUrl`s) are resolved in preload order, at most 2 at a time.
 - Image requests use `getImageRequest`, or `imageUrl` plus the source headers (PLG-18), and go through the shared HTTP disk cache (`cache/images`, LRU, size `reader.cacheSizeMb`, default 256 MB).
-- **RDR-10** Supported formats: JPEG, PNG, WebP (including animated, which shows the first frame in v1), GIF (first frame), AVIF and HEIF where the Android version supports them, and JPEG XL through the bundled decoder. An unsupported image shows the page error "Unsupported image format".
+- **RDR-10** Supported formats: JPEG, PNG, WebP, GIF, AVIF and HEIF where the Android version supports them, and JPEG XL through the bundled decoder. Animated GIF and WebP pages play and loop (Fresco; animated WebP is turned on by the `withAnimatedWebp` config plugin). When the pipeline downloads a page it checks the bytes for more than one frame: GIF blocks are walked, and WebP's VP8X animation flag is read. Animated pages skip border cropping, automatic background and slicing, which all work on a single frame. An unsupported image shows the page error "Unsupported image format".
 - Long-press on a page opens the page sheet: *Save image* (to `Pictures/rnyomi/`), *Share image*, *Set as cover* (library series only; local copy per DAT-10), *Copy image*.
 
 ## Progress

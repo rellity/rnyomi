@@ -5,7 +5,7 @@
  * straight from the request. XOR/AES-encoded images are fetched here, decoded
  * and handed over as a data URI.
  */
-import { sniffImageMime } from '../../domain/files/base64';
+import { isAnimatedImage, sniffImageMime } from '../../domain/files/base64';
 import type { PageImage, PageImageLoader } from '../../domain/reader/pages';
 import { SourceError } from '../../domain/sources/errors';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
@@ -123,7 +123,7 @@ export class PageImagePipeline implements PageImageLoader {
       const bytes = decodeTransform(t, await this.fetchBytes(req, signal));
       const mime = sniffMime(bytes);
       if (!mime) throw new SourceError('PARSE', 'Unsupported image format');
-      return { uri: `data:${mime};base64,${bytesToBase64(bytes)}` };
+      return { uri: `data:${mime};base64,${bytesToBase64(bytes)}`, ...(isAnimatedImage(bytes) ? { animated: true } : {}) };
     }
     const tiles = t?.type === 'tiles' ? { tiles: { cols: t.cols, rows: t.rows, order: t.order } } : {};
     // RDR-08: download now, so preloaded pages are really loaded before they are shown.
@@ -131,7 +131,7 @@ export class PageImagePipeline implements PageImageLoader {
       const bytes = await this.fetchBytes(req, signal, onProgress);
       if (!sniffMime(bytes)) throw new SourceError('PARSE', 'Unsupported image format');
       const key = `${sourceId}\n${req.method ?? 'GET'} ${req.url}\n${typeof req.body === 'string' ? req.body : ''}`;
-      return { uri: await this.files.put(key, bytes), ...tiles };
+      return { uri: await this.files.put(key, bytes), ...tiles, ...(!t && isAnimatedImage(bytes) ? { animated: true } : {}) };
     }
     return {
       uri: req.url,

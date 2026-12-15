@@ -6,6 +6,7 @@ import { cbc } from '@noble/ciphers/aes.js';
 import { ChapterLoader } from '../../../domain/reader/pages';
 import { FakeSource, FakeSourceGateway } from '../../../domain/sources/testing/FakeSource';
 import type { Chapter, Series } from '../../../domain/library/types';
+import { isAnimatedImage } from '../../../domain/files/base64';
 import { bytesToBase64 } from '../../plugins/host/encoding';
 import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
@@ -30,6 +31,48 @@ describe('@req RDR-10 image type sniffing', () => {
     expect(sniffMime(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))).toBe('image/webp');
     expect(sniffMime(new Uint8Array([0, 0, 0, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]))).toBe('image/avif');
     expect(sniffMime(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+  });
+});
+
+/** A 1×1 GIF with `frames` frames, each with a graphic control extension. */
+function gif(frames: number, globalTable = false): Uint8Array {
+  const out = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, globalTable ? 0x80 : 0, 0, 0];
+  if (globalTable) out.push(0, 0, 0, 0xff, 0xff, 0xff); // 2 colours
+  out.push(0x21, 0xff, 0x0b, ...Array.from('NETSCAPE2.0', (c) => c.charCodeAt(0)), 0x03, 0x01, 0, 0, 0x00);
+  for (let i = 0; i < frames; i++) {
+    out.push(0x21, 0xf9, 0x04, 0, 10, 0, 0, 0x00);
+    out.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00);
+  }
+  out.push(0x3b);
+  return new Uint8Array(out);
+}
+
+/** A VP8X WebP header with the animation flag set or not. */
+function webp(animated: boolean): Uint8Array {
+  const b = new Uint8Array(30);
+  b.set([0x52, 0x49, 0x46, 0x46], 0);
+  b.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 10, 0, 0, 0], 8);
+  b[20] = animated ? 0x02 : 0x10;
+  return b;
+}
+
+describe('@req RDR-10 animated pages', () => {
+  it('tells animated GIF and WebP from still images', () => {
+    expect(isAnimatedImage(gif(1))).toBe(false);
+    expect(isAnimatedImage(gif(2))).toBe(true);
+    expect(isAnimatedImage(gif(3, true))).toBe(true);
+    expect(isAnimatedImage(gif(2).subarray(0, 40))).toBe(false); // cut short
+    expect(isAnimatedImage(webp(true))).toBe(true);
+    expect(isAnimatedImage(webp(false))).toBe(false);
+    expect(isAnimatedImage(PNG)).toBe(false);
+  });
+
+  it('the pipeline marks animated pages', async () => {
+    const src = new FakeSource({ id: 's' });
+    const pipe = new PageImagePipeline(gw1(src), async () => gif(2), { put: async () => 'file:///cache/reader/a.gif' });
+    expect(await pipe.load('s', { index: 0, imageUrl: 'https://x.test/a.gif' })).toEqual({ uri: 'file:///cache/reader/a.gif', animated: true });
+    const still = new PageImagePipeline(gw1(src), async () => gif(1), { put: async () => 'file:///cache/reader/b.gif' });
+    expect(await still.load('s', { index: 0, imageUrl: 'https://x.test/b.gif' })).toEqual({ uri: 'file:///cache/reader/b.gif' });
   });
 });
 

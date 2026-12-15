@@ -7,7 +7,6 @@ These are out of scope for v1. The notes record only how the v1 design leaves ro
 | **Backup & restore** (library, chapters' read state, history, settings, repos/plugin list to a file; automatic backups) | v1.x | Define a versioned JSON (gzip) format from the DAT tables. Restore matches series by `(sourceId, url)` (DAT-03) |
 | **Tracker sync** (external reading-list services, two-way progress) | v2 | Needs OAuth flows and a `track` table. Hooks into `saveProgress` (RDR-11/12) |
 | **More archive formats** (CBR/RAR, CB7, PDF, EPUB comics) | v2 | Local source and reader page providers are abstracted by "page source" (ARC-04) |
-| **Animated image playback** | v2 | The page view decoder already detects animation (RDR-10) |
 | **Additional themes, tablet two-pane layouts** | v2 | Theme tokens from M0 |
 | **Plugin signing** | v1.x | Reserved `signature` field in the repo index (04 §1.3) |
 | **Novel/text sources** | Not planned | Would need a separate reader |

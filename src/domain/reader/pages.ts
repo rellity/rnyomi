@@ -11,6 +11,8 @@ export interface PageImage {
   body?: string;
   headers?: Record<string, string>;
   tiles?: { cols: number; rows: number; order: number[] };
+  /** RDR-10: a GIF or WebP with several frames; it plays, so still-image tools leave it alone. */
+  animated?: boolean;
 }
 
 /** Turns a source page into something displayable (data layer: fetch, decrypt). */

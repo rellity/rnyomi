@@ -179,6 +179,17 @@ describe('crop borders, automatic background and large pages', () => {
     expect(frame.props.style.height).toBeCloseTo(600);
   });
 
+  it('@req RDR-10 an animated page is left whole: no crop, no analysis', async () => {
+    const { h } = await reader({ 'reader.cropBorders': true }, (h) => {
+      h.images.animated.add(url(0));
+      h.tools.analyses.set(url(0), { width: 1000, height: 2000, crop: { left: 0.1, top: 0, right: 0.1, bottom: 0 }, background: '#FFFFFF' });
+    });
+    await act(flush);
+    expect(screen.queryByTestId('page-frame-1')).toBeNull();
+    expect(h.tools.analyzed).not.toContain(url(0));
+    expect(screen.getByTestId('page-image-1').props.source).toMatchObject({ uri: url(0) });
+  });
+
   it('automatic background follows the current page edge', async () => {
     await reader({ 'reader.background': 'auto' }, (h) =>
       h.tools.analyses.set(url(0), { width: 1000, height: 2000, crop: { left: 0, top: 0, right: 0, bottom: 0 }, background: '#FAFAFA' }),

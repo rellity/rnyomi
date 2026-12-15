@@ -87,11 +87,13 @@ export function makeServices() {
     },
   });
   const local = new LocalSource(fs, () => [nodePath.join(tmp, 'local')]);
-  const images: PageImageLoader & { calls: string[] } = {
+  const images: PageImageLoader & { calls: string[]; animated: Set<string> } = {
     calls: [],
+    /** Image URLs to report as animated (RDR-10). */
+    animated: new Set(),
     async load(_sourceId, page) {
       images.calls.push(page.imageUrl ?? '');
-      return { uri: page.imageUrl ?? '' };
+      return { uri: page.imageUrl ?? '', ...(images.animated.has(page.imageUrl ?? '') ? { animated: true } : {}) };
     },
   };
   const deleted: number[][] = [];

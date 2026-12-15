@@ -134,7 +134,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | RDR-07 | Airplane mode: a downloaded chapter opens and reads fully | E |
 | RDR-08 | Preload window matches the setting; memory released outside the window | N, F |
 | RDR-09 | One failing page shows retry while the others load | E |
-| RDR-10 | Each listed format renders; an unsupported one shows the message | N |
+| RDR-10 | Format sniffing; animated GIF and WebP detected and marked by the pipeline; animated pages skip crop, analysis and slicing. Device: animated pages play | U, C, M |
 | RDR-11 | Kill the process on page 12 → reopening resumes at page 12 (±1) | E |
 | RDR-12 | Reaching the last page marks it read; delete-after-read deletes only after leaving the chapter | E, U |
 | RDR-13 | Opening writes history; duration accumulates; incognito writes nothing | U, E |

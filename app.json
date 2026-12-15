@@ -61,7 +61,8 @@
       "expo-asset",
       "expo-secure-store",
       "expo-sharing",
-      "./plugins/withPlainLaunch"
+      "./plugins/withPlainLaunch",
+      "./plugins/withAnimatedWebp"
     ]
   }
 }
