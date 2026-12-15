@@ -148,6 +148,22 @@ PK `(sourceId, key)`. This is the backing store for the plugin `prefs` host API.
 | key | TEXT PK | Keys are listed in [settings.md](05-features/settings.md) |
 | value | TEXT | JSON-encoded |
 
+### `category` (LIB-14, migration 9)
+| Column | Type | Notes |
+|---|---|---|
+| id | INTEGER PK AUTOINCREMENT | |
+| name | TEXT NOT NULL | Unique, case-insensitive (`category_name` index). Trimmed; spaces collapsed |
+| position | INTEGER NOT NULL | Display order |
+| sort | TEXT NULL | JSON `{by, desc}`; overrides `library.sort` on this category's tab |
+
+### `manga_category` (LIB-14, migration 9)
+| Column | Type | Notes |
+|---|---|---|
+| mangaId | INTEGER NOT NULL → manga.id ON DELETE CASCADE | PK with categoryId |
+| categoryId | INTEGER NOT NULL → category.id ON DELETE CASCADE | Indexed |
+
+A series in no category is in "Default". Deleting a category leaves its series in the library.
+
 ### `schema_meta`
 Holds the single row `version INTEGER`. It is used by the migration runner.
 

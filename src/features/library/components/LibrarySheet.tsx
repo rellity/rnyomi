@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { LibraryFilterKey, LibrarySortField } from '../../../domain/library/types';
+import type { LibraryFilterKey, LibrarySort, LibrarySortField } from '../../../domain/library/types';
 import { libraryFilterKeys, librarySortFields, type TriState } from '../../../domain/settings/registry';
 import { ListRow, Segmented, SwitchRow, Text } from '../../../ui/components';
 import { Sheet } from '../../../ui/components/media';
+import { spacing } from '../../../ui/theme/tokens';
 import { useSetting } from '../../shared/services';
 
 const next = (v: TriState): TriState => (v === 'ignore' ? 'include' : v === 'include' ? 'exclude' : 'ignore');
@@ -17,6 +18,10 @@ export function LibrarySheet({
   sources,
   sourceFilter,
   onSourceFilter,
+  sort,
+  onSort,
+  sortScope,
+  onEditCategories,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -24,11 +29,16 @@ export function LibrarySheet({
   /** Source multi-select (LIB-03, OR within the list). Empty = all. */
   sourceFilter: string[];
   onSourceFilter: (ids: string[]) => void;
+  /** The sort shown: a category's own (LIB-14) or library.sort. */
+  sort: LibrarySort;
+  onSort: (sort: LibrarySort) => void;
+  /** Names the category whose sort is edited; absent for the library sort. */
+  sortScope?: string;
+  onEditCategories: () => void;
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<'filter' | 'sort' | 'display'>('filter');
   const [filter, setFilter] = useSetting('library.filter');
-  const [sort, setSort] = useSetting('library.sort');
   const [mode, setMode] = useSetting('library.displayMode');
   const [badges, setBadges] = useSetting('library.badges');
   const [cont, setCont] = useSetting('library.continueButton');
@@ -63,6 +73,11 @@ export function LibrarySheet({
             );
           })
         : null}
+      {tab === 'sort' && sortScope ? (
+        <Text variant="caption" muted style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+          {t('categories.sortFor', { name: sortScope })}
+        </Text>
+      ) : null}
       {tab === 'sort'
         ? librarySortFields.map((by: LibrarySortField) => (
             <ListRow
@@ -70,7 +85,7 @@ export function LibrarySheet({
               testID={`lib-sort-${by}`}
               title={t(`library.sort.${by}`)}
               trailing={<Text>{sort.by === by ? (sort.desc ? '↓' : '↑') : ''}</Text>}
-              onPress={() => setSort({ by, desc: sort.by === by ? !sort.desc : false })}
+              onPress={() => onSort({ by, desc: sort.by === by ? !sort.desc : false })}
             />
           ))
         : null}
@@ -84,6 +99,7 @@ export function LibrarySheet({
           <SwitchRow title={t('library.badge.lang')} value={badges.lang} onValueChange={(v) => setBadges({ ...badges, lang: v })} />
           <SwitchRow title={t('library.continue')} value={cont} onValueChange={setCont} />
           <SwitchRow title={t('library.showCount')} value={showCount} onValueChange={setShowCount} />
+          <ListRow testID="lib-edit-categories" leading="label-multiple-outline" title={t('categories.edit')} onPress={onEditCategories} />
         </>
       ) : null}
     </Sheet>

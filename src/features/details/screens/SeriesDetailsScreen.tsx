@@ -11,6 +11,7 @@ import { ActionTile, Button, ErrorRow, HeaderActions, IconButton, type IconName,
 import { Chip, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { radius, spacing } from '../../../ui/theme/tokens';
+import { CategoryPicker } from '../../shared/CategoryPicker';
 import { SourceCoverImage } from '../../shared/covers';
 import { describeError } from '../../shared/errors';
 import { ErrorState } from '../../shared/ErrorState';
@@ -65,6 +66,7 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
   const [display] = useSetting('details.chapterDisplay');
   const [sheet, setSheet] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const downloadMenuRef = useRef<() => void>(() => {});
 
@@ -143,6 +145,8 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
     }
     const { duplicate } = await service.addToLibrary(mangaId);
     if (duplicate) setSnack({ text: t('details.duplicate', { title: duplicate.title, source: duplicate.sourceName }) });
+    // LIB-14: with categories set up, ask which ones it goes in.
+    if (library.categories().length > 0) setPicking(true);
   };
 
   const openWeb = async () => {
@@ -231,6 +235,9 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           onPress={toggleLibrary}
         />
         {sourceInfo?.available ? <ActionTile icon="earth" label={t('details.webView')} onPress={openWeb} /> : null}
+        {series.inLibrary ? (
+          <ActionTile testID="details-categories" icon="label-multiple-outline" label={t('details.categories')} onPress={() => setPicking(true)} />
+        ) : null}
         {series.inLibrary && !isLocal ? (
           <ActionTile testID="migrate" icon="swap-horizontal" label={t('details.migrate')} onPress={() => navigation.navigate('Migrate', { mangaId: series.id })} />
         ) : null}
@@ -343,6 +350,14 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           setGlobalFilter({ unread: filter.unread ?? 'ignore', downloaded: filter.downloaded ?? 'ignore', bookmarked: filter.bookmarked ?? 'ignore' });
           library.setChapterSort(mangaId, null, null);
           setSheet(false);
+        }}
+      />
+      <CategoryPicker
+        mangaIds={picking ? [mangaId] : []}
+        onClose={() => setPicking(false)}
+        onEdit={() => {
+          setPicking(false);
+          navigation.navigate('Categories');
         }}
       />
       <Snackbar message={snack} onHide={() => setSnack(null)} />

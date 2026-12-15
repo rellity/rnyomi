@@ -6,6 +6,7 @@ import readTime from './0005_read_time';
 import defaultPluginRepo from './0006_default_plugin_repo';
 import mangaStitch from './0007_manga_stitch';
 import chapterDateFetchedIndex from './0008_chapter_date_fetched_index';
+import categories from './0009_categories';
 
 export interface Migration {
   /** Schema version this migration produces. Must be contiguous from 1. */
@@ -28,4 +29,5 @@ export const migrations: readonly Migration[] = [
   { version: 6, name: 'default_plugin_repo', sql: defaultPluginRepo },
   { version: 7, name: 'manga_stitch', sql: mangaStitch },
   { version: 8, name: 'chapter_date_fetched_index', sql: chapterDateFetchedIndex },
+  { version: 9, name: 'categories', sql: categories },
 ];

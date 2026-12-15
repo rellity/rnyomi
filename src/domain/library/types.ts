@@ -80,8 +80,22 @@ export interface LibraryItem {
   latestChapterAt: number;
 }
 
+export type LibrarySort = { by: LibrarySortField; desc: boolean };
+
+/** LIB-14: a user-defined library group. */
+export interface Category {
+  id: number;
+  name: string;
+  /** Overrides library.sort on this category's tab; null = the library sort. */
+  sort: LibrarySort | null;
+  /** Library series in it. */
+  count: number;
+}
+
 export interface LibraryQuery {
-  sort: { by: LibrarySortField; desc: boolean };
+  sort: LibrarySort;
+  /** LIB-14: one category's series; 0 = those in none ("Default"); omitted = all. */
+  category?: number;
   filter: Record<LibraryFilterKey, TriState>;
   /** Source ids to include (OR); empty = all. */
   sources: string[];
@@ -92,6 +106,13 @@ export interface SyncResult {
   added: number[];
   updated: number;
   removed: number;
+}
+
+export class CategoryError extends Error {
+  constructor(readonly reason: 'duplicate' | 'empty') {
+    super(`category name ${reason}`);
+    this.name = 'CategoryError';
+  }
 }
 
 /** HIS-01: one row per series, its most recently read chapter. */
@@ -180,9 +201,23 @@ export interface LibraryRepository {
    * `chapters`, chapters are matched by number (> -1): read, bookmark, the page
    * reached in unread chapters and their history carry over, plus the reading
    * time. With `settings`, the reader mode, chapter sort and filter, stitching and
-   * notes carry over. One transaction.
+   * notes and categories carry over. One transaction.
    */
   copyState(fromId: number, toId: number, opts: { chapters: boolean; settings: boolean }): void;
+  /** LIB-14: categories in display order, with library counts. */
+  categories(): Category[];
+  /** Library series in no category. */
+  uncategorizedCount(): number;
+  /** Returns the new id; throws CategoryError('duplicate' | 'empty'). */
+  createCategory(name: string): number;
+  renameCategory(id: number, name: string): void;
+  deleteCategory(id: number): void;
+  /** Moves a category one place up (-1) or down (+1). */
+  moveCategory(id: number, delta: -1 | 1): void;
+  setCategorySort(id: number, sort: LibrarySort | null): void;
+  seriesCategories(mangaId: number): number[];
+  /** Replaces the categories of each series with `categoryIds`. */
+  setSeriesCategories(mangaIds: number[], categoryIds: number[]): void;
   /** LIB-12: newest first. */
   updates(q: { limit: number; offset: number }): UpdateEntry[];
   /** HIS-03: never touches read flags or progress. */

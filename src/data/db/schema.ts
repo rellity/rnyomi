@@ -129,6 +129,27 @@ export const sourcePref = sqliteTable(
   (t) => [primaryKey({ columns: [t.sourceId, t.key] })],
 );
 
+/** LIB-14: user-defined library categories, in `position` order. `sort` overrides library.sort. */
+export const category = sqliteTable('category', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  position: integer('position').notNull(),
+  sort: text('sort', { mode: 'json' }),
+});
+
+export const mangaCategory = sqliteTable(
+  'manga_category',
+  {
+    mangaId: integer('mangaId')
+      .notNull()
+      .references(() => manga.id, { onDelete: 'cascade' }),
+    categoryId: integer('categoryId')
+      .notNull()
+      .references(() => category.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.mangaId, t.categoryId] })],
+);
+
 /** HIS-05: single-row lifetime reading time across all series. */
 export const readTotal = sqliteTable('read_total', {
   id: integer('id').primaryKey(),
@@ -151,4 +172,6 @@ export const allTables = {
   download,
   source_pref: sourcePref,
   setting,
+  category,
+  manga_category: mangaCategory,
 } as const;

@@ -40,6 +40,7 @@ export function MoreScreen({ navigation }: TabScreenProps<'More'>) {
         subtitle={queued ? t('more.downloadQueue.summary', { count: queued }) : undefined}
         onPress={() => navigation.navigate('DownloadQueue')}
       />
+      <ListRow testID="more-categories" leading="label-multiple-outline" title={t('categories.title')} onPress={() => navigation.navigate('Categories')} />
       <ListRow leading="cog-outline" title={t('more.settings')} onPress={() => navigation.navigate('Settings')} />
       <ListRow leading="information-outline" title={t('more.about')} onPress={() => navigation.navigate('About')} />
     </Screen>

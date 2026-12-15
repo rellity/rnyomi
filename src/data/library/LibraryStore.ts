@@ -3,7 +3,9 @@
  * library.md, manga-details.md). Implements the domain LibraryRepository.
  */
 import { parseChapterNumber } from '../../domain/library/chapters';
+import { CategoryError } from '../../domain/library/types';
 import type {
+  Category,
   Chapter,
   ChapterFilter,
   HistoryEntry,
@@ -13,6 +15,8 @@ import type {
   LibraryItem,
   LibraryQuery,
   LibraryRepository,
+  LibrarySort,
+  LibrarySortField,
   ProgressUpdate,
   Series,
   SyncResult,
@@ -486,6 +490,7 @@ export class LibraryStore implements LibraryRepository {
         this.db.run('UPDATE manga SET readDurationMs = readDurationMs + (SELECT readDurationMs FROM manga WHERE id = ?) WHERE id = ?', [fromId, toId]);
       }
       if (opts.settings) {
+        this.db.run('INSERT OR IGNORE INTO manga_category (mangaId, categoryId) SELECT ?, categoryId FROM manga_category WHERE mangaId = ?', [toId, fromId]);
         this.db.run(
           `UPDATE manga SET (readerMode, chapterSort, chapterFilter, stitchPages, stitchOffset, notes) =
              (SELECT readerMode, chapterSort, chapterFilter, stitchPages, stitchOffset, notes FROM manga WHERE id = ?)
@@ -495,6 +500,84 @@ export class LibraryStore implements LibraryRepository {
       }
     });
     this.changed();
+  }
+
+  // ---- categories (LIB-14) ----------------------------------------------------
+
+  categories(): Category[] {
+    return this.db
+      .all<{ id: number; name: string; sort: string | null; count: number }>(
+        `SELECT c.id, c.name, c.sort,
+           (SELECT COUNT(*) FROM manga_category mc JOIN manga m ON m.id = mc.mangaId WHERE mc.categoryId = c.id AND m.inLibrary = 1) AS count
+         FROM category c ORDER BY c.position, c.id`,
+      )
+      .map((r) => ({ ...r, sort: parseSort(r.sort) }));
+  }
+
+  uncategorizedCount(): number {
+    return (
+      this.db.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM manga m WHERE m.inLibrary = 1 AND NOT EXISTS (SELECT 1 FROM manga_category mc WHERE mc.mangaId = m.id)',
+      )?.n ?? 0
+    );
+  }
+
+  createCategory(name: string): number {
+    const n = this.categoryName(name);
+    const pos = this.db.get<{ p: number }>('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM category')?.p ?? 0;
+    const r = this.db.run('INSERT INTO category (name, position) VALUES (?, ?)', [n, pos]);
+    this.changed();
+    return r.lastInsertRowId;
+  }
+
+  renameCategory(id: number, name: string): void {
+    const n = this.categoryName(name, id);
+    this.db.run('UPDATE category SET name = ? WHERE id = ?', [n, id]);
+    this.changed();
+  }
+
+  deleteCategory(id: number): void {
+    this.db.run('DELETE FROM category WHERE id = ?', [id]);
+    this.changed();
+  }
+
+  moveCategory(id: number, delta: -1 | 1): void {
+    this.tx(() => {
+      const ids = this.db.all<{ id: number }>('SELECT id FROM category ORDER BY position, id').map((r) => r.id);
+      const i = ids.indexOf(id);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+      ids.forEach((cid, pos) => this.db.run('UPDATE category SET position = ? WHERE id = ?', [pos, cid]));
+    });
+    this.changed();
+  }
+
+  setCategorySort(id: number, sort: LibrarySort | null): void {
+    this.db.run('UPDATE category SET sort = ? WHERE id = ?', [sort ? JSON.stringify(sort) : null, id]);
+    this.changed();
+  }
+
+  seriesCategories(mangaId: number): number[] {
+    return this.db.all<{ categoryId: number }>('SELECT categoryId FROM manga_category WHERE mangaId = ? ORDER BY categoryId', [mangaId]).map((r) => r.categoryId);
+  }
+
+  setSeriesCategories(mangaIds: number[], categoryIds: number[]): void {
+    this.tx(() => {
+      for (const m of mangaIds) {
+        this.db.run('DELETE FROM manga_category WHERE mangaId = ?', [m]);
+        for (const c of new Set(categoryIds)) this.db.run('INSERT OR IGNORE INTO manga_category (mangaId, categoryId) VALUES (?, ?)', [m, c]);
+      }
+    });
+    this.changed();
+  }
+
+  private categoryName(name: string, except?: number): string {
+    const n = name.trim().replace(/\s+/g, ' ');
+    if (!n) throw new CategoryError('empty');
+    const clash = this.db.get<{ id: number }>('SELECT id FROM category WHERE name = ? COLLATE NOCASE', [n]);
+    if (clash && clash.id !== except) throw new CategoryError('duplicate');
+    return n;
   }
 
   updates(q: { limit: number; offset: number }): UpdateEntry[] {
@@ -612,8 +695,15 @@ export class LibraryStore implements LibraryRepository {
        LEFT JOIN chapter c ON c.mangaId = m.id AND c.removedAt = 0
        LEFT JOIN download d ON d.chapterId = c.id
        LEFT JOIN history h ON h.chapterId = c.id
-       WHERE m.inLibrary = 1
+       WHERE m.inLibrary = 1${
+         q.category === undefined
+           ? ''
+           : q.category === 0
+             ? ' AND NOT EXISTS (SELECT 1 FROM manga_category mc WHERE mc.mangaId = m.id)'
+             : ' AND EXISTS (SELECT 1 FROM manga_category mc WHERE mc.mangaId = m.id AND mc.categoryId = ?)'
+       }
        GROUP BY m.id`,
+      q.category ? [q.category] : [],
     );
     let items: LibraryItem[] = rows.map(({ pluginId, genres, status, ...r }) => ({
       ...r,
@@ -665,4 +755,11 @@ export class LibraryStore implements LibraryRepository {
       return dir * (key(a) - key(b)) || collator.compare(a.title, b.title) || a.id - b.id;
     });
   }
+}
+
+const SORT_FIELDS: readonly LibrarySortField[] = ['title', 'totalChapters', 'unreadCount', 'lastRead', 'latestChapter', 'dateAdded'];
+
+function parseSort(raw: string | null): LibrarySort | null {
+  const v = parseJson<{ by?: unknown; desc?: unknown } | null>(raw, null);
+  return v && SORT_FIELDS.includes(v.by as LibrarySortField) && typeof v.desc === 'boolean' ? { by: v.by as LibrarySortField, desc: v.desc } : null;
 }

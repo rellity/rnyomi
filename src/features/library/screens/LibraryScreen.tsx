@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, FlatList, RefreshControl, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import type { LibraryItem } from '../../../domain/library/types';
-import { EmptyState, HeaderActions, IconButton, ListRow, Screen, TextButton } from '../../../ui/components';
+import { EmptyState, HeaderActions, IconButton, ListRow, Screen, Text, TextButton } from '../../../ui/components';
 import { ProgressBar, SearchBar, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { spacing } from '../../../ui/theme/tokens';
+import { CategoryPicker } from '../../shared/CategoryPicker';
 import { SourceCoverCard } from '../../shared/covers';
 import type { TabScreenProps } from '../../shared/navigation';
 import { useResumeChapter } from '../../shared/resume';
@@ -18,7 +19,7 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
   const { colors } = useTheme();
   const { library, refresher } = useServices();
   const { width } = useWindowDimensions();
-  const [sort] = useSetting('library.sort');
+  const [globalSort, setGlobalSort] = useSetting('library.sort');
   const [filter, setFilter] = useSetting('library.filter');
   const [mode] = useSetting('library.displayMode');
   const [badges] = useSetting('library.badges');
@@ -32,6 +33,8 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
   const [sheet, setSheet] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [picking, setPicking] = useState<number[]>([]);
+  const [tab, setTab] = useState<number | null>(null);
   const [snack, setSnack] = useState<SnackbarMessage | null>(null);
   const version = useStoreVersion(library);
   const refresh = useSyncExternalStore(refresher.subscribe, refresher.getState);
@@ -64,18 +67,41 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
     wasSearching.current = !!debounced;
   }, [debounced]);
 
+  // LIB-14: with categories, a tab per category plus "Default" for series in none.
+  const categories = useMemo(() => {
+    void version;
+    return library.categories();
+  }, [library, version]);
+  const uncategorized = useMemo(() => {
+    void version;
+    return library.uncategorizedCount();
+  }, [library, version]);
+  const tabs = useMemo(
+    () =>
+      categories.length === 0
+        ? []
+        : [...(uncategorized > 0 ? [{ id: 0, name: t('categories.default'), count: uncategorized }] : []), ...categories.map((c) => ({ id: c.id, name: c.name, count: c.count }))],
+    [categories, uncategorized, t],
+  );
+  const activeTab = tabs.find((x) => x.id === tab) ?? tabs[0] ?? null;
+  // Search looks across every category.
+  const category = activeTab && !debounced ? activeTab.id : undefined;
+  const activeCategory = categories.find((c) => c.id === category);
+  const sort = activeCategory?.sort ?? globalSort;
+  const setSort = (s: typeof sort) => (activeCategory ? library.setCategorySort(activeCategory.id, s) : setGlobalSort(s));
+
   const items = useMemo(() => {
     void version;
-    return library.library({ sort, filter, sources: sourceFilter, search: debounced });
-  }, [library, version, sort, filter, sourceFilter, debounced]);
+    return library.library({ sort, filter, sources: sourceFilter, search: debounced, category });
+  }, [library, version, sort, filter, sourceFilter, debounced, category]);
   const sources = useMemo(() => {
     void version;
     return library.librarySources();
   }, [library, version]);
   const total = useMemo(() => {
     void version;
-    return library.library({ sort, filter: { downloaded: 'ignore', unread: 'ignore', started: 'ignore', bookmarked: 'ignore', completed: 'ignore' }, sources: [], search: '' }).length;
-  }, [library, version, sort]);
+    return library.library({ sort: globalSort, filter: { downloaded: 'ignore', unread: 'ignore', started: 'ignore', bookmarked: 'ignore', completed: 'ignore' }, sources: [], search: '' }).length;
+  }, [library, version, globalSort]);
 
   const startRefresh = async () => {
     const summary = await refresher.start();
@@ -158,6 +184,27 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
     <Screen>
       {progress ? <ProgressBar progress={progress.total ? progress.done / progress.total : null} /> : null}
       {searching ? <SearchBar testID="library-search" value={search} onChangeText={setSearch} placeholder={t('library.searchPlaceholder')} autoFocus /> : null}
+      {tabs.length > 0 && !debounced ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+          {tabs.map((x) => {
+            const on = x.id === activeTab?.id;
+            return (
+              <Pressable
+                key={x.id}
+                testID={`lib-tab-${x.id}`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setTab(x.id)}
+                style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 2, borderBottomColor: on ? colors.primary : 'transparent' }}
+              >
+                <Text style={{ color: on ? colors.primary : colors.textMuted, fontWeight: on ? '600' : '400' }}>
+                  {showCount ? `${x.name} (${x.count})` : x.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
       {items.length === 0 ? (
         empty
       ) : (
@@ -216,6 +263,7 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
       )}
       {selected.size ? (
         <View style={{ flexDirection: 'row', justifyContent: 'space-around', padding: spacing.sm, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+          <TextButton testID="lib-sel-categories" label={t('details.categories')} onPress={() => setPicking(ids)} />
           <TextButton testID="lib-sel-read" label={t('details.markRead')} onPress={() => { library.setSeriesRead(ids, true); clearSel(); }} />
           <TextButton testID="lib-sel-unread" label={t('details.markUnread')} onPress={() => { library.setSeriesRead(ids, false); clearSel(); }} />
           <TextButton
@@ -230,7 +278,31 @@ export function LibraryScreen({ navigation, route }: TabScreenProps<'Library'>) 
           />
         </View>
       ) : null}
-      <LibrarySheet visible={sheet} onClose={() => setSheet(false)} sources={sources} sourceFilter={sourceFilter} onSourceFilter={setSourceFilter} />
+      <LibrarySheet
+        visible={sheet}
+        onClose={() => setSheet(false)}
+        sources={sources}
+        sourceFilter={sourceFilter}
+        onSourceFilter={setSourceFilter}
+        sort={sort}
+        onSort={setSort}
+        sortScope={activeCategory?.name}
+        onEditCategories={() => {
+          setSheet(false);
+          navigation.navigate('Categories');
+        }}
+      />
+      <CategoryPicker
+        mangaIds={picking}
+        onClose={() => {
+          setPicking([]);
+          clearSel();
+        }}
+        onEdit={() => {
+          setPicking([]);
+          navigation.navigate('Categories');
+        }}
+      />
       <Snackbar message={snack} onHide={() => setSnack(null)} />
     </Screen>
   );
