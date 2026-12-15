@@ -6,6 +6,8 @@
  * is not registered is a compile error.
  */
 
+import { autoRefreshIntervals } from '../library/scheduledRefresh';
+
 export type SettingSection =
   | 'general'
   | 'library'
@@ -203,6 +205,10 @@ export const settingsRegistry = {
   'library.continueButton': bool('library', true),
   'library.showCount': bool('library', true),
   'library.refresh.skipCompleted': bool('library', true),
+  // LIB-11: periodic background refresh.
+  'library.autoRefresh': oneOf('library', autoRefreshIntervals, 'off'),
+  'library.autoRefresh.wifiOnly': bool('library', true),
+  'library.autoRefresh.charging': bool('library', false),
 
   // Browse & sources. 'system' stands for the device language.
   'browse.languages': json('browse', ['system', 'multi'], isStringArray),

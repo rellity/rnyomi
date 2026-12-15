@@ -17,7 +17,9 @@ import { shareAsync } from 'expo-sharing';
 
 import { ExpoReaderDevice } from '../data/native/ExpoReaderDevice';
 import { appVisibility } from '../data/native/appVisibility';
+import { NativeRefreshSchedule } from '../data/native/NativeRefreshSchedule';
 import { NativeWorkPort } from '../data/native/NativeWorkPort';
+import { keepScheduleInSync, runScheduledRefresh, type UpdateTexts } from '../domain/library/scheduledRefresh';
 import { rnyomiNative } from '../data/native/RnyomiNative';
 import { NativePageTools } from '../data/reader/PageTools';
 import { NetworkMonitor } from '../data/net/NetworkMonitor';
@@ -52,6 +54,18 @@ export type BootResult =
   | { status: 'failed'; error: unknown; dbPath: string | null };
 
 export const APP_VERSION: string = Constants.expoConfig?.version ?? '0.0.0';
+
+// LIB-11: the periodic background refresh and its "new chapters" notification.
+const refreshSchedule = new NativeRefreshSchedule(() => i18n.t('updates.channel'));
+const updateTexts: UpdateTexts = {
+  title: (count) => i18n.t('updates.notify.title', { count }),
+  series: (names, more) => (more > 0 ? i18n.t('updates.notify.more', { names: names.join(', '), count: more }) : names.join(', ')),
+};
+
+/** One scheduled refresh (the RnyomiScheduledRefresh headless task). */
+export function scheduledRefresh(services: Services) {
+  return runScheduledRefresh({ settings: services.settings, refresher: services.refresher, port: refreshSchedule, texts: updateTexts });
+}
 
 /** Wires data-layer implementations to the domain interfaces features use. */
 export function createServices(db: Database): Services {
@@ -176,6 +190,7 @@ export function createServices(db: Database): Services {
     app: appVisibility,
   });
   const updates = new UpdateService(APP_VERSION, githubLatestRelease(fetch));
+  keepScheduleInSync(settings, refreshSchedule);
   return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, challenges, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 

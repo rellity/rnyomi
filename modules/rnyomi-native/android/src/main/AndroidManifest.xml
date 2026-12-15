@@ -7,6 +7,8 @@
   <!-- Android 14+: user-initiated data transfer jobs (no daily dataSync budget) -->
   <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- LIB-11: the scheduled library refresh is a persisted job, kept across reboots -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <application>
     <service
@@ -15,6 +17,10 @@
       android:foregroundServiceType="dataSync" />
     <service
       android:name="dev.rnyomi.nativeext.WorkJobService"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+    <service
+      android:name="dev.rnyomi.nativeext.ScheduledRefreshJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
     <receiver

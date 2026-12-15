@@ -38,6 +38,9 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `library.continueButton` | bool | true | |
 | `library.showCount` | bool | true | |
 | `library.refresh.skipCompleted` | bool | true | LIB-08 |
+| `library.autoRefresh` | `off` \| `6h` \| `12h` \| `1d` \| `2d` \| `3d` \| `1w` | `off` | LIB-11 |
+| `library.autoRefresh.wifiOnly` | bool | true | LIB-11 |
+| `library.autoRefresh.charging` | bool | false | LIB-11 |
 
 ### Browse & sources
 | Key | Type | Default | Ref |

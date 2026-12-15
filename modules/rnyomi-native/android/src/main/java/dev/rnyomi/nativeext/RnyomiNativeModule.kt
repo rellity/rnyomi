@@ -52,6 +52,14 @@ class RnyomiNativeModule : Module() {
     Function("updateWork") { state: Map<String, Any?> -> Work.update(context, toState(state)) }
     Function("noticeWork") { state: Map<String, Any?>? -> WorkNotifications.notice(context, state?.let { toState(it) }) }
     Function("stopWork") { Work.stop(context) }
+
+    // ---- scheduled library refresh (LIB-11) ----
+    Function("scheduleLibraryRefresh") { hours: Int, wifiOnly: Boolean, charging: Boolean ->
+      ScheduledRefresh.schedule(context, hours, wifiOnly, charging)
+    }
+    Function("notifyLibraryUpdates") { title: String, text: String, channelName: String ->
+      ScheduledRefresh.notify(context, title, text, channelName)
+    }
     Function("isWorkRunning") { Work.running }
     Function("setWorkChannelName") { name: String -> WorkNotifications.channelName = name }
 

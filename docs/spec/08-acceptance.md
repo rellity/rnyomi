@@ -96,6 +96,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | LIB-08 | Refresh skips missing, disabled and (by setting) completed series | U |
 | LIB-09 | Refresh shows progress in-app and in a notification; *Cancel* stops it; it survives backgrounding | E, M |
 | LIB-10 | Summary snackbar counts are correct; failures listed; auto-download queues new chapters when on | E |
+| LIB-11 | Settings schedule, reschedule and cancel the periodic job; a run refreshes and notifies only about new chapters; off cancels a stale job. Device: the job fires in the background with its constraints | U, M |
 
 ## Browse
 | ID | Criterion | Levels |

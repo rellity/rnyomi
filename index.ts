@@ -5,8 +5,9 @@ import { rnyomiNative } from './src/data/native/RnyomiNative';
 import { registerRootComponent } from 'expo';
 
 import App from './src/app/App';
-import { registerBackgroundTask } from './src/app/headless';
+import { registerBackgroundTask, registerScheduledRefreshTask } from './src/app/headless';
 
 installLogCapture(rnyomiNative());
 registerBackgroundTask();
+registerScheduledRefreshTask();
 registerRootComponent(App);

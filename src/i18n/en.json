@@ -537,5 +537,18 @@
   "update.autoSummary": "When rnyomi starts, ask GitHub whether a newer release is out",
   "update.error.network": "Couldn't reach GitHub. Check your connection",
   "update.error.http": "GitHub didn't answer the update check. Try again later",
-  "update.error.parse": "GitHub sent a release rnyomi couldn't read"
+  "update.error.parse": "GitHub sent a release rnyomi couldn't read",
+  "setting.library.autoRefresh": "Check for new chapters automatically",
+  "setting.library.autoRefresh.wifiOnly": "Only on Wi-Fi",
+  "setting.library.autoRefresh.charging": "Only while charging",
+  "option.6h": "Every 6 hours",
+  "option.12h": "Every 12 hours",
+  "option.1d": "Daily",
+  "option.2d": "Every 2 days",
+  "option.3d": "Every 3 days",
+  "option.1w": "Weekly",
+  "updates.channel": "Library updates",
+  "updates.notify.title_one": "{{count}} new chapter",
+  "updates.notify.title_other": "{{count}} new chapters",
+  "updates.notify.more": "{{names}} and {{count}} more"
 }

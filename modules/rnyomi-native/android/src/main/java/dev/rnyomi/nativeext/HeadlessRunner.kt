@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArraySet
  */
 internal class HeadlessRunner(
   private val app: Application,
+  private val taskKey: String = TASK_KEY,
   private val onAllFinished: () -> Unit,
 ) : HeadlessJsTaskEventListener {
   private val active = CopyOnWriteArraySet<Int>()
@@ -56,7 +57,7 @@ internal class HeadlessRunner(
     context = c
     val tasks = HeadlessJsTaskContext.getInstance(c)
     tasks.addTaskEventListener(this)
-    UiThreadUtil.runOnUiThread { active.add(tasks.startTask(taskConfig())) }
+    UiThreadUtil.runOnUiThread { active.add(tasks.startTask(taskConfig(taskKey))) }
   }
 
   override fun onHeadlessJsTaskStart(taskId: Int) = Unit
@@ -81,6 +82,6 @@ internal class HeadlessRunner(
     const val TASK_KEY = "RnyomiWork"
 
     /** No timeout; allowed while the app is in the foreground. */
-    fun taskConfig() = HeadlessJsTaskConfig(TASK_KEY, Arguments.createMap(), 0, true)
+    fun taskConfig(key: String = TASK_KEY) = HeadlessJsTaskConfig(key, Arguments.createMap(), 0, true)
   }
 }

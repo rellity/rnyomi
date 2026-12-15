@@ -37,6 +37,9 @@ export interface RnyomiNativeModule {
   isWorkRunning(): boolean;
   setWorkChannelName(name: string): void;
   setVolumeKeysEnabled(enabled: boolean): void;
+  /** LIB-11: schedules the periodic library refresh; hours 0 cancels it. */
+  scheduleLibraryRefresh?(hours: number, wifiOnly: boolean, charging: boolean): boolean;
+  notifyLibraryUpdates?(title: string, text: string, channelName: string): void;
   /** Hides or shows the status and navigation bars (reader fullscreen). */
   setSystemBarsHidden?(hidden: boolean): Promise<boolean>;
   analyzeImage(uri: string): Promise<ImageAnalysis>;
