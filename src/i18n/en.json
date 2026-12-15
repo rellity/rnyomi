@@ -550,5 +550,9 @@
   "updates.channel": "Library updates",
   "updates.notify.title_one": "{{count}} new chapter",
   "updates.notify.title_other": "{{count}} new chapters",
-  "updates.notify.more": "{{names}} and {{count}} more"
+  "updates.notify.more": "{{names}} and {{count}} more",
+  "update.install": "Install",
+  "update.downloading": "Downloading {{version}}… {{percent}}%",
+  "update.readyToInstall": "Tap to install {{version}}",
+  "update.installFailed": "Couldn't download {{version}}. Tap to try again"
 }

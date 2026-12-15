@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Linking, Platform } from 'react-native';
 
 import type { LogService } from '../domain/logs/types';
 import type { Database } from '../data/db/driver';
@@ -31,8 +32,9 @@ import { cachingFetchBytes } from '../data/reader/byteCache';
 import { fetchBytesWith, PageImagePipeline, withFileUris, xhrFetchBytes } from '../data/reader/PageImagePipeline';
 import { PageFileCache } from '../data/reader/pageFiles';
 import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
+import { expoApkInstaller } from '../data/updates/expoApkInstaller';
 import { githubLatestRelease } from '../data/updates/githubReleases';
-import { UpdateService } from '../domain/updates/updates';
+import { AppUpdater, UpdateService } from '../domain/updates/updates';
 import { ChallengeBroker } from '../domain/sources/challenge';
 import { effectiveUserAgent } from '../domain/sources/userAgent';
 import { rnyomiMihon } from '../data/mihon/MihonNative';
@@ -190,8 +192,11 @@ export function createServices(db: Database): Services {
     app: appVisibility,
   });
   const updates = new UpdateService(APP_VERSION, githubLatestRelease(fetch));
+  // SET-06: the system package installer on Android; the browser elsewhere.
+  const updater = new AppUpdater(Platform.OS === 'android' ? expoApkInstaller : null, (url) => void Linking.openURL(url));
+  void updater.cleanup(); // APKs from earlier updates
   keepScheduleInSync(settings, refreshSchedule);
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, challenges, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, updater, challenges, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**

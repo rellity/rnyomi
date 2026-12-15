@@ -9,14 +9,14 @@ import { offerUpdate } from '../appUpdates';
  * offers it (SET-05). Off by default: nothing is requested unless enabled (NFR-20).
  */
 export function UpdateOnStartup() {
-  const { settings, updates } = useServices();
+  const { settings, updates, updater } = useServices();
   const { t } = useTranslation();
   useEffect(() => {
     if (!updates || !settings.get('app.checkUpdates')) return;
     let live = true;
     updates.check().then(
       (r) => {
-        if (live && r.kind === 'update') offerUpdate(t, r.release, r.current);
+        if (live && r.kind === 'update') offerUpdate(t, r.release, r.current, updater ? () => void updater.install(r.release) : undefined);
       },
       () => undefined, // a failed background check stays quiet; About → Check for updates shows errors
     );
@@ -25,6 +25,6 @@ export function UpdateOnStartup() {
     };
     // Once per launch: the language can change later without re-checking.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings, updates]);
+  }, [settings, updates, updater]);
   return null;
 }

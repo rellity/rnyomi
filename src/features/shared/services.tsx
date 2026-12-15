@@ -13,7 +13,7 @@ import type { ChapterLoader, PageTools } from '../../domain/reader/pages';
 import type { PluginService } from '../../domain/plugins/types';
 import type { ChallengeHostPort } from '../../domain/sources/challenge';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
-import type { Updates } from '../../domain/updates/updates';
+import type { AppUpdater, Updates } from '../../domain/updates/updates';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
 import type { SettingsService } from '../../domain/settings/SettingsService';
 
@@ -49,6 +49,8 @@ export interface Services {
   challenges?: ChallengeHostPort;
   /** App update check against GitHub releases (SET-05); absent in some tests. */
   updates?: Updates;
+  /** Downloads a release and opens the system installer (SET-06); absent in some tests. */
+  updater?: AppUpdater;
   /** Background-work holder (DL-02, LIB-09); absent in some tests. */
   work?: { busy(): boolean; untilIdle(): Promise<void> };
 }

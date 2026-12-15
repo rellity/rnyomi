@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Linking } from 'react-native';
 
 import { InMemorySettings } from '../../../domain/settings/testing/InMemorySettings';
-import { UpdateCheckError, type UpdateCheck, type Updates } from '../../../domain/updates/updates';
+import { AppUpdater, UpdateCheckError, type ApkInstaller, type UpdateCheck, type Updates } from '../../../domain/updates/updates';
 import { initI18n } from '../../../i18n';
 import { ServicesProvider } from '../../shared/services';
 import { partialServices } from '../../shared/testing/partialServices';
@@ -29,14 +29,15 @@ function fakeUpdates(result: UpdateCheck | Error): Updates & { checks: number } 
   };
 }
 
-async function show(ui: React.ReactElement, updates: Updates, settings = new InMemorySettings()) {
-  await render(<ServicesProvider services={partialServices({ settings, updates })}>{ui}</ServicesProvider>);
+async function show(ui: React.ReactElement, updates: Updates, settings = new InMemorySettings(), updater?: AppUpdater) {
+  await render(<ServicesProvider services={partialServices({ settings, updates, updater })}>{ui}</ServicesProvider>);
   return settings;
 }
 
 let alert: jest.SpyInstance;
 let open: jest.SpyInstance;
 beforeEach(() => {
+  jest.clearAllMocks();
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 });
@@ -105,5 +106,42 @@ describe('@req SET-05 check for updates', () => {
     await show(<UpdateOnStartup />, fakeUpdates(new UpdateCheckError('network', 'offline')), settings);
     await act(async () => undefined);
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('@req SET-06 Install downloads in the app, shows progress, and opens the system installer', async () => {
+    let progress: (p: number) => void = () => undefined;
+    let finish: () => void = () => undefined;
+    const fake: ApkInstaller & { installed: string[] } = {
+      installed: [],
+      download: (_url, _v, onProgress) =>
+        new Promise((resolve) => {
+          progress = onProgress;
+          finish = () => resolve('/cache/updates/rnyomi-0.2.0.apk');
+        }),
+      install: async (file) => void fake.installed.push(file),
+      cleanup: async () => undefined,
+    };
+    await show(<AboutScreen />, fakeUpdates(newer), new InMemorySettings(), new AppUpdater(fake, jest.fn()));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('about-check-updates'));
+    });
+    const buttons = alert.mock.calls[0]![2] as { text: string; onPress?: () => void }[];
+    expect(buttons.map((b) => b.text)).toEqual(['Later', 'Install']);
+    await act(async () => {
+      buttons[1]!.onPress!();
+      progress(0.42);
+    });
+    expect(screen.getByText('Downloading 0.2.0… 42%')).toBeTruthy();
+    await act(async () => {
+      finish();
+    });
+    expect(fake.installed).toEqual(['/cache/updates/rnyomi-0.2.0.apk']);
+    expect(screen.getByText('Tap to install 0.2.0')).toBeTruthy();
+    // Tapping the row again reopens the installer without downloading again.
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('about-check-updates'));
+    });
+    expect(fake.installed).toHaveLength(2);
+    expect(open).not.toHaveBeenCalled();
   });
 });

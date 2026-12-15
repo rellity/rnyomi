@@ -65,3 +65,83 @@ export class UpdateService implements Updates {
     return { kind: 'current', current: this.current, latest: release?.version ?? null };
   }
 }
+
+// ---- installing a release in the app (SET-06) ---------------------------------
+
+/** Downloads APKs and hands them to the platform's package installer. */
+export interface ApkInstaller {
+  /** Downloads `url` to a local file, reporting progress from 0 to 1, and returns the file. */
+  download(url: string, version: string, onProgress: (fraction: number) => void): Promise<string>;
+  /** Opens the system package installer on the file. Resolves once the installer screen is closed. */
+  install(file: string): Promise<void>;
+  /** Removes downloaded APKs. */
+  cleanup(): Promise<void>;
+}
+
+export type UpdaterState =
+  | { kind: 'idle' }
+  | { kind: 'downloading'; version: string; progress: number }
+  /** Downloaded; the installer was opened (or can be opened again). */
+  | { kind: 'ready'; version: string }
+  | { kind: 'failed'; version: string; error: unknown };
+
+/**
+ * SET-06: downloads a release's APK inside the app and opens Android's package
+ * installer on it. Without an installer (tests, other platforms) or an APK
+ * asset, it opens the download in the browser as before.
+ */
+export class AppUpdater {
+  private state: UpdaterState = { kind: 'idle' };
+  private file: { version: string; path: string } | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    private readonly installer: ApkInstaller | null,
+    private readonly openUrl: (url: string) => void,
+  ) {}
+
+  getState = (): UpdaterState => this.state;
+
+  subscribe = (l: () => void): (() => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+
+  /** Downloads (once) and installs the release. Never throws: failures end in the 'failed' state. */
+  async install(release: Release): Promise<void> {
+    if (!this.installer || !release.apkUrl) {
+      this.openUrl(release.apkUrl ?? release.url);
+      return;
+    }
+    if (this.state.kind === 'downloading') return;
+    try {
+      let path = this.file?.version === release.version ? this.file.path : null;
+      if (!path) {
+        this.set({ kind: 'downloading', version: release.version, progress: 0 });
+        let last = 0;
+        path = await this.installer.download(release.apkUrl, release.version, (p) => {
+          // Re-render at most every whole percent.
+          const pct = Math.floor(Math.min(1, Math.max(0, p)) * 100) / 100;
+          if (pct === last) return;
+          last = pct;
+          this.set({ kind: 'downloading', version: release.version, progress: pct });
+        });
+        this.file = { version: release.version, path };
+      }
+      this.set({ kind: 'ready', version: release.version });
+      await this.installer.install(path);
+    } catch (error) {
+      this.set({ kind: 'failed', version: release.version, error });
+    }
+  }
+
+  /** Clears APKs left from earlier updates (call at startup, when they are installed or abandoned). */
+  cleanup(): Promise<void> {
+    return this.installer?.cleanup().catch(() => undefined) ?? Promise.resolve();
+  }
+
+  private set(s: UpdaterState): void {
+    this.state = s;
+    this.listeners.forEach((l) => l());
+  }
+}
