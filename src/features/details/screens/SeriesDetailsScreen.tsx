@@ -231,6 +231,9 @@ function Details({ route, navigation, mangaId }: RootScreenProps<'SeriesDetails'
           onPress={toggleLibrary}
         />
         {sourceInfo?.available ? <ActionTile icon="earth" label={t('details.webView')} onPress={openWeb} /> : null}
+        {series.inLibrary && !isLocal ? (
+          <ActionTile testID="migrate" icon="swap-horizontal" label={t('details.migrate')} onPress={() => navigation.navigate('Migrate', { mangaId: series.id })} />
+        ) : null}
       </View>
       {series.description ? (
         <Pressable accessibilityRole="button" onPress={() => setExpanded((e) => !e)} style={{ padding: spacing.lg }}>

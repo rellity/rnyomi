@@ -83,6 +83,29 @@ export class SeriesService {
   }
 
   /**
+   * LIB-13: moves (or with `replace` false, copies) a series to another source.
+   * The target's details and chapters are fetched first; if that fails nothing
+   * changes. Then the reading state carries over (copyState), the target joins
+   * the library, and with `replace` the original leaves it. Returns the target id.
+   */
+  async migrate(
+    fromId: number,
+    target: { sourceId: string; ref: MangaRef },
+    opts: { replace: boolean; chapters: boolean; settings: boolean; signal?: AbortSignal },
+  ): Promise<number> {
+    const from = this.o.library.getSeries(fromId);
+    if (!from) throw new SourceError('NOT_FOUND', `series ${fromId}`);
+    const toId = this.open(target.sourceId, target.ref);
+    if (toId === fromId) return fromId;
+    await this.refresh(toId, opts.signal);
+    if (opts.signal?.aborted) throw new SourceError('CANCELLED');
+    this.o.library.copyState(fromId, toId, { chapters: opts.chapters, settings: opts.settings });
+    await this.addToLibrary(toId);
+    if (opts.replace) this.o.library.setInLibrary([fromId], false);
+    return toId;
+  }
+
+  /**
    * LIB-08: refreshes library series whose source can run. Completed series are
    * skipped when `skipCompleted`. Failures are collected, not thrown.
    */

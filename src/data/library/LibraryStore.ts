@@ -437,6 +437,66 @@ export class LibraryStore implements LibraryRepository {
     return this.db.get<{ ms: number }>('SELECT ms FROM read_total WHERE id = 1')?.ms ?? 0;
   }
 
+  copyState(fromId: number, toId: number, opts: { chapters: boolean; settings: boolean }): void {
+    if (fromId === toId) return;
+    this.tx(() => {
+      if (opts.chapters) {
+        type C = { id: number; number: number; read: number; bookmark: number; lastPageRead: number; pageCount: number };
+        const cols = 'id, number, read, bookmark, lastPageRead, pageCount';
+        const from = this.db.all<C>(`SELECT ${cols} FROM chapter WHERE mangaId = ? AND number >= 0`, [fromId]);
+        const to = this.db.all<C>(`SELECT ${cols} FROM chapter WHERE mangaId = ? AND number >= 0 AND removedAt = 0`, [toId]);
+        // Several chapters can share a number (scanlators): merge their state per number.
+        const byNumber = new Map<number, { read: boolean; bookmark: boolean; page: number; pageCount: number; ids: number[] }>();
+        for (const c of from) {
+          const m = byNumber.get(c.number) ?? { read: false, bookmark: false, page: 0, pageCount: 0, ids: [] };
+          m.read ||= !!c.read;
+          m.bookmark ||= !!c.bookmark;
+          if (!c.read && c.lastPageRead > m.page) {
+            m.page = c.lastPageRead;
+            m.pageCount = c.pageCount;
+          }
+          m.ids.push(c.id);
+          byNumber.set(c.number, m);
+        }
+        for (const c of to) {
+          const m = byNumber.get(c.number);
+          if (!m) continue;
+          const read = !!c.read || m.read;
+          this.db.run('UPDATE chapter SET read = ?, bookmark = ?, lastPageRead = ?, pageCount = ? WHERE id = ?', [
+            read ? 1 : 0,
+            c.bookmark || m.bookmark ? 1 : 0,
+            read ? 0 : Math.max(c.lastPageRead, m.page),
+            read ? c.pageCount : c.lastPageRead >= m.page ? c.pageCount : m.pageCount,
+            c.id,
+          ]);
+          const h = this.db.get<{ lastReadAt: number; readDurationMs: number }>(
+            `SELECT MAX(lastReadAt) AS lastReadAt, COALESCE(SUM(readDurationMs), 0) AS readDurationMs FROM history
+             WHERE chapterId IN (${m.ids.map(() => '?').join(',')})`,
+            m.ids,
+          );
+          if (h?.lastReadAt) {
+            this.db.run(
+              `INSERT INTO history (chapterId, lastReadAt, readDurationMs) VALUES (?, ?, ?)
+               ON CONFLICT(chapterId) DO UPDATE SET lastReadAt = MAX(lastReadAt, excluded.lastReadAt),
+                 readDurationMs = readDurationMs + excluded.readDurationMs`,
+              [c.id, h.lastReadAt, h.readDurationMs],
+            );
+          }
+        }
+        this.db.run('UPDATE manga SET readDurationMs = readDurationMs + (SELECT readDurationMs FROM manga WHERE id = ?) WHERE id = ?', [fromId, toId]);
+      }
+      if (opts.settings) {
+        this.db.run(
+          `UPDATE manga SET (readerMode, chapterSort, chapterFilter, stitchPages, stitchOffset, notes) =
+             (SELECT readerMode, chapterSort, chapterFilter, stitchPages, stitchOffset, notes FROM manga WHERE id = ?)
+           WHERE id = ?`,
+          [fromId, toId],
+        );
+      }
+    });
+    this.changed();
+  }
+
   updates(q: { limit: number; offset: number }): UpdateEntry[] {
     type Row = Omit<UpdateEntry, 'read'> & { read: number };
     // Chapters fetched when the series was added are its back catalogue, not updates.

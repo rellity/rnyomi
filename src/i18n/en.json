@@ -565,5 +565,19 @@
   "updates.downloaded": "Downloaded",
   "updates.markedRead": "Marked as read",
   "updates.markedUnread": "Marked as unread",
-  "updates.longPressHint": "Long press to mark as read or unread"
+  "updates.longPressHint": "Long press to mark as read or unread",
+  "details.migrate": "Migrate",
+  "migrate.title": "Migrate series",
+  "migrate.missing": "This series no longer exists",
+  "migrate.from": "Now on {{source}}",
+  "migrate.to": "On {{source}}",
+  "migrate.noSources": "No other sources to search. Install or enable another source first.",
+  "migrate.confirmTitle": "Migrate to this series?",
+  "migrate.chapters": "Read chapters and history",
+  "migrate.chaptersHint": "Matched by chapter number, with bookmarks and reading time",
+  "migrate.settings": "Series settings",
+  "migrate.settingsHint": "Reading mode, chapter sort and filter, page stitching and notes",
+  "migrate.copy": "Copy",
+  "migrate.move": "Migrate",
+  "migrate.explain": "Migrate replaces the series in your library. Copy keeps both. Downloads stay with the original."
 }

@@ -20,6 +20,8 @@ export type RootStackParamList = {
   SeriesDetails: { mangaId?: number; source?: string; url?: string; fromLibrary?: boolean };
   Catalogue: { sourceId: string; mode?: 'popular' | 'latest'; query?: string };
   GlobalSearch: { query?: string };
+  /** LIB-13: move a series to another source. */
+  Migrate: { mangaId: number };
   /** PLG-21 challenge / login flow and "Open in WebView". */
   WebView: { url: string; title?: string };
   /** ARC-06: rnyomi://open?url=<enc> or a pasted link. */

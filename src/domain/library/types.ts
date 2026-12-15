@@ -175,6 +175,14 @@ export interface LibraryRepository {
   addReadDuration(chapterId: number, ms: number): void;
   totalReadMs(): number;
   history(q: HistoryQuery): HistoryEntry[];
+  /**
+   * LIB-13: copies a series' reading state onto another (source migration). With
+   * `chapters`, chapters are matched by number (> -1): read, bookmark, the page
+   * reached in unread chapters and their history carry over, plus the reading
+   * time. With `settings`, the reader mode, chapter sort and filter, stitching and
+   * notes carry over. One transaction.
+   */
+  copyState(fromId: number, toId: number, opts: { chapters: boolean; settings: boolean }): void;
   /** LIB-12: newest first. */
   updates(q: { limit: number; offset: number }): UpdateEntry[];
   /** HIS-03: never touches read flags or progress. */

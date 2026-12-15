@@ -98,6 +98,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | LIB-10 | Summary snackbar counts are correct; failures listed; auto-download queues new chapters when on | E |
 | LIB-11 | Settings schedule, reschedule and cancel the periodic job; a run refreshes and notifies only about new chapters; off cancels a stale job. Device: the job fires in the background with its constraints | U, M |
 | LIB-12 | Only chapters found after joining the library, newest first, by day; tap opens the reader, long press toggles read, download queues; refresh adds new chapters; empty state | C |
+| LIB-13 | Migration carries read state, bookmarks, progress, history, reading time and settings by number; copy keeps the original; switches off leave state behind; a failed fetch changes nothing; the screen searches other sources, migrates and opens the new series | U, C |
 
 ## Browse
 | ID | Criterion | Levels |

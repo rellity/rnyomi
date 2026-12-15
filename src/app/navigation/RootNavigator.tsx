@@ -26,6 +26,7 @@ import { SourceSettingsScreen } from '../../features/browse/screens/SourceSettin
 import { usePluginCatalog } from '../../features/browse/usePlugins';
 import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
 import { DownloadQueueScreen } from '../../features/downloads/screens/DownloadQueueScreen';
+import { MigrateScreen } from '../../features/migrate/screens/MigrateScreen';
 import { UpdatesScreen } from '../../features/updates/screens/UpdatesScreen';
 import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
@@ -157,6 +158,7 @@ export function RootNavigator() {
         />
         <Stack.Screen name="Catalogue" component={CatalogueScreen} />
         <Stack.Screen name="GlobalSearch" component={GlobalSearchScreen} options={{ title: t('globalSearch.title') }} />
+        <Stack.Screen name="Migrate" component={MigrateScreen} options={{ title: t('migrate.title') }} />
         <Stack.Screen name="WebView" component={WebViewScreen} />
         <Stack.Screen name="OpenLink" component={OpenLinkScreen} options={{ title: t('openLink.title') }} />
         <Stack.Screen name="Repos" component={ReposScreen} options={{ title: t('repos.title') }} />
