@@ -554,5 +554,16 @@
   "update.install": "Install",
   "update.downloading": "Downloading {{version}}… {{percent}}%",
   "update.readyToInstall": "Tap to install {{version}}",
-  "update.installFailed": "Couldn't download {{version}}. Tap to try again"
+  "update.installFailed": "Couldn't download {{version}}. Tap to try again",
+  "tab.updates": "Updates",
+  "option.updates": "Updates",
+  "updates.chapter": "Chapter {{number}}",
+  "updates.checking": "Checking for new chapters: {{done}}/{{total}}",
+  "updates.empty.title": "No new chapters yet",
+  "updates.empty.message": "Chapters found when your library refreshes show up here. Pull down to check now.",
+  "updates.download": "Download",
+  "updates.downloaded": "Downloaded",
+  "updates.markedRead": "Marked as read",
+  "updates.markedUnread": "Marked as unread",
+  "updates.longPressHint": "Long press to mark as read or unread"
 }

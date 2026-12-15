@@ -7,6 +7,8 @@ import type { SettingSection } from '../../domain/settings/registry';
 export type TabParamList = {
   /** `search` pre-fills the library search (genre chips, LIB-04). */
   Library: { search?: string } | undefined;
+  /** LIB-12: chapters found by library refreshes. */
+  Updates: undefined;
   Browse: undefined;
   History: undefined;
   More: undefined;

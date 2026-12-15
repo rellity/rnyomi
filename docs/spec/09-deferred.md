@@ -5,8 +5,6 @@ These are out of scope for v1. The notes record only how the v1 design leaves ro
 | Feature | Phase | v1 hooks / notes |
 |---|---|---|
 | **Categories** (user-defined library groups, library tabs per category, per-category sort and display) | v1.x | Add `category` and `manga_category` tables. Library settings are already keyed, so `library.sort` can become per category. "Default" category = series with no category |
-| **Updates feed** (a tab listing newly found chapters by date) | v1.x | `chapter.dateFetched` already exists. The feed is a query over library chapters ordered by `dateFetched` desc |
-| **Scheduled library updates** (periodic background refresh with constraints: Wi-Fi, charging) | v1.x | `refreshLibrary()` already runs in a native service (LIB-09). Add a WorkManager periodic job that calls it |
 | **Backup & restore** (library, chapters' read state, history, settings, repos/plugin list to a file; automatic backups) | v1.x | Define a versioned JSON (gzip) format from the DAT tables. Restore matches series by `(sourceId, url)` (DAT-03) |
 | **Tracker sync** (external reading-list services, two-way progress) | v2 | Needs OAuth flows and a `track` table. Hooks into `saveProgress` (RDR-11/12) |
 | **Source migration** (move a series to another source, keeping read state by chapter number) | v2 | Uses the DAT-07 number matching logic |

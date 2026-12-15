@@ -1,4 +1,5 @@
 /** Stored series and chapters as features see them (docs/spec/03-data-model.md). */
+import type { DownloadState } from '../downloads/types';
 import type { TriState } from '../settings/registry';
 import type { ChapterInfo, MangaDetails, MangaRef, PublicationStatus } from '../sources/types';
 
@@ -110,6 +111,21 @@ export interface HistoryEntry {
   readDurationMs: number;
 }
 
+/** LIB-12: a chapter found by a refresh after its series joined the library. */
+export interface UpdateEntry {
+  chapterId: number;
+  mangaId: number;
+  title: string;
+  coverUrl: string | null;
+  sourceId: string;
+  chapterName: string;
+  chapterNumber: number;
+  read: boolean;
+  /** Download state, null when not queued. */
+  download: DownloadState | null;
+  dateFetched: number;
+}
+
 export interface HistoryQuery {
   search: string;
   limit: number;
@@ -159,6 +175,8 @@ export interface LibraryRepository {
   addReadDuration(chapterId: number, ms: number): void;
   totalReadMs(): number;
   history(q: HistoryQuery): HistoryEntry[];
+  /** LIB-12: newest first. */
+  updates(q: { limit: number; offset: number }): UpdateEntry[];
   /** HIS-03: never touches read flags or progress. */
   removeHistory(chapterIds: number[]): void;
   removeSeriesHistory(mangaId: number): void;

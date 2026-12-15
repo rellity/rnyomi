@@ -188,7 +188,7 @@ export const settingsRegistry = {
   'app.language': oneOf('general', ['system', 'en'], 'system'),
   'app.dateFormat': oneOf('general', ['system', 'relative', 'yyyy-MM-dd', 'dd/MM/yyyy', 'MM/dd/yyyy'], 'system'),
   'app.secureScreen': oneOf('general', ['never', 'incognito', 'always'], 'never'),
-  'app.startTab': oneOf('general', ['library', 'browse', 'history'], 'library'),
+  'app.startTab': oneOf('general', ['library', 'updates', 'browse', 'history'], 'library'),
   'app.checkUpdates': bool('general', false),
 
   // Library

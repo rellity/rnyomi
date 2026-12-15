@@ -8,6 +8,7 @@ import type {
   ChapterFilter,
   HistoryEntry,
   HistoryQuery,
+  UpdateEntry,
   ChapterSort,
   LibraryItem,
   LibraryQuery,
@@ -434,6 +435,24 @@ export class LibraryStore implements LibraryRepository {
   /** HIS-05: lifetime reading time across all series (survives clearing history). */
   totalReadMs(): number {
     return this.db.get<{ ms: number }>('SELECT ms FROM read_total WHERE id = 1')?.ms ?? 0;
+  }
+
+  updates(q: { limit: number; offset: number }): UpdateEntry[] {
+    type Row = Omit<UpdateEntry, 'read'> & { read: number };
+    // Chapters fetched when the series was added are its back catalogue, not updates.
+    return this.db
+      .all<Row>(
+        `SELECT c.id AS chapterId, m.id AS mangaId, m.title, COALESCE(m.coverLocal, m.coverUrl) AS coverUrl, m.sourceId,
+           c.name AS chapterName, c.number AS chapterNumber, c.read, d.state AS download, c.dateFetched
+         FROM chapter c
+         JOIN manga m ON m.id = c.mangaId
+         LEFT JOIN download d ON d.chapterId = c.id
+         WHERE m.inLibrary = 1 AND c.removedAt = 0 AND c.dateFetched > m.dateAdded
+         ORDER BY c.dateFetched DESC, m.title COLLATE NOCASE, c.mangaId, c.sourceOrder ASC
+         LIMIT ? OFFSET ?`,
+        [q.limit, q.offset],
+      )
+      .map((r) => ({ ...r, read: !!r.read, download: r.download ?? null }));
   }
 
   history(q: HistoryQuery): HistoryEntry[] {

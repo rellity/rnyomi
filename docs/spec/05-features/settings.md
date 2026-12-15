@@ -25,7 +25,7 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `app.language` | BCP-47 \| `system` | `system` | Per-app language (Android 13+ uses the system per-app locale API) |
 | `app.dateFormat` | `system` \| `relative` \| pattern | `system` | |
 | `app.secureScreen` | `never` \| `incognito` \| `always` | `never` | Sets FLAG_SECURE (blocks screenshots and recents preview) |
-| `app.startTab` | `library` \| `browse` \| `history` | `library` | |
+| `app.startTab` | `library` \| `updates` \| `browse` \| `history` | `library` | |
 | `app.checkUpdates` | bool | false | Checks the project's GitHub releases for a new app version at launch (SET-05, NFR-20). Also on More → About |
 
 ### Library

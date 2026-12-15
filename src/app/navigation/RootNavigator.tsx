@@ -26,6 +26,7 @@ import { SourceSettingsScreen } from '../../features/browse/screens/SourceSettin
 import { usePluginCatalog } from '../../features/browse/usePlugins';
 import { SeriesDetailsScreen } from '../../features/details/screens/SeriesDetailsScreen';
 import { DownloadQueueScreen } from '../../features/downloads/screens/DownloadQueueScreen';
+import { UpdatesScreen } from '../../features/updates/screens/UpdatesScreen';
 import { HistoryScreen } from '../../features/history/screens/HistoryScreen';
 import { LibraryScreen } from '../../features/library/screens/LibraryScreen';
 import { AboutScreen } from '../../features/more/screens/AboutScreen';
@@ -47,6 +48,7 @@ const Tab = createBottomTabNavigator<TabParamList>();
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 const tabIcons: Record<keyof TabParamList, IconName> = {
   Library: 'bookshelf',
+  Updates: 'update',
   Browse: 'compass-outline',
   History: 'history',
   More: 'dots-horizontal',
@@ -74,7 +76,7 @@ function Tabs() {
   const { colors } = useTheme();
   const [startTab] = useSetting('app.startTab');
   const updates = updateCount(usePluginCatalog());
-  const initialRouteName = ({ library: 'Library', browse: 'Browse', history: 'History' } as const)[startTab];
+  const initialRouteName = ({ library: 'Library', updates: 'Updates', browse: 'Browse', history: 'History' } as const)[startTab];
   return (
     <Tab.Navigator
       initialRouteName={initialRouteName}
@@ -89,6 +91,7 @@ function Tabs() {
       })}
     >
       <Tab.Screen name="Library" component={LibraryScreen} options={{ title: t('tab.library') }} />
+      <Tab.Screen name="Updates" component={UpdatesScreen} options={{ title: t('tab.updates') }} />
       <Tab.Screen
         name="Browse"
         component={BrowseScreen}

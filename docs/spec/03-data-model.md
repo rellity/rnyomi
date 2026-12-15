@@ -103,7 +103,7 @@ Constraints and indexes: `UNIQUE(sourceId, url)`, `INDEX(inLibrary)`, `INDEX(tit
 | bookmark | INTEGER NOT NULL DEFAULT 0 | |
 | lastPageRead | INTEGER NOT NULL DEFAULT 0 | 0-based index |
 | pageCount | INTEGER NOT NULL DEFAULT 0 | 0 means unknown |
-| dateFetched | INTEGER NOT NULL | When the host first saw it |
+| dateFetched | INTEGER NOT NULL | When the host first saw it. Indexed (migration 0008) for the updates feed, LIB-12 |
 | removedAt | INTEGER NOT NULL DEFAULT 0 | Soft removal (see the sync rule) |
 
 Constraints and indexes: `UNIQUE(mangaId, url)`, `INDEX(mangaId, removedAt)`, `INDEX(mangaId, read)`.
