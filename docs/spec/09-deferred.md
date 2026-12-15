@@ -9,7 +9,6 @@ These are out of scope for v1. The notes record only how the v1 design leaves ro
 | **More archive formats** (CBR/RAR, CB7, PDF, EPUB comics) | v2 | Local source and reader page providers are abstracted by "page source" (ARC-04) |
 | **Animated image playback** | v2 | The page view decoder already detects animation (RDR-10) |
 | **Additional themes, tablet two-pane layouts** | v2 | Theme tokens from M0 |
-| **App lock (biometric)** | v1.x | `app.secureScreen` exists; add `app.lock` with an Android BiometricPrompt |
 | **Plugin signing** | v1.x | Reserved `signature` field in the repo index (04 §1.3) |
 | **Novel/text sources** | Not planned | Would need a separate reader |
 | **iOS** | Not planned | The plugin runtime and native modules are Android-specific. JS/TS layers are kept platform-neutral where it costs nothing |

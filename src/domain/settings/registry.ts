@@ -7,6 +7,7 @@
  */
 
 import { autoRefreshIntervals } from '../library/scheduledRefresh';
+import { lockDelays } from '../security/appLock';
 
 export type SettingSection =
   | 'general'
@@ -190,6 +191,9 @@ export const settingsRegistry = {
   'app.secureScreen': oneOf('general', ['never', 'incognito', 'always'], 'never'),
   'app.startTab': oneOf('general', ['library', 'updates', 'browse', 'history'], 'library'),
   'app.checkUpdates': bool('general', false),
+  // SET-07: lock with the device's screen lock.
+  'app.lock': bool('general', false),
+  'app.lockAfter': oneOf('general', lockDelays, 'immediately'),
 
   // Library
   'library.displayMode': oneOf('library', ['compact', 'comfortable', 'cover', 'list'], 'compact'),

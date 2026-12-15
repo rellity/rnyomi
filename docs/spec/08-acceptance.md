@@ -187,6 +187,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | SET-04 | JS errors reach the device log; the Logs screen shows crash, app and Android logs, copies all and clears | U, C |
 | SET-05 | Version comparison; the GitHub release is parsed (APK asset, no release, errors); About offers a newer release and opens its APK; the launch check runs only with `app.checkUpdates` on | U, C |
 | SET-06 | Install downloads with progress and opens the system installer; a second tap reinstalls without downloading; failures retry; no APK asset falls back to the browser. Device: the system installer updates rnyomi in place | U, C, M |
+| SET-07 | Locks on start and after the delay in the background; prompt on lock, Unlock retries; turning on needs and confirms a screen lock. Device: biometric and PIN fallback unlock | U, C, M |
 
 ## Non-functional
 | ID | Criterion | Levels |

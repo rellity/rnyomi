@@ -604,5 +604,19 @@
   "categories.pickTitle_other": "Set categories for {{count}} series",
   "categories.sortFor": "Sorting “{{name}}”",
   "sourceSettings.restartHint": "Some extension settings only apply after rnyomi restarts.",
-  "sourceSettings.noneSelected": "None selected"
+  "sourceSettings.noneSelected": "None selected",
+  "setting.app.lock": "Lock rnyomi",
+  "setting.app.lockAfter": "Lock after leaving the app",
+  "option.immediately": "Immediately",
+  "option.1m": "After 1 minute",
+  "option.5m": "After 5 minutes",
+  "option.15m": "After 15 minutes",
+  "option.1h": "After 1 hour",
+  "lock.title": "rnyomi is locked",
+  "lock.unlock": "Unlock",
+  "lock.prompt": "Unlock rnyomi",
+  "lock.confirm": "Confirm to turn on the app lock",
+  "lock.failed": "Not unlocked. Try again.",
+  "lock.unavailableTitle": "No screen lock",
+  "lock.unavailable": "Set a screen lock (PIN, pattern, password or fingerprint) on your device first, then turn the app lock on."
 }

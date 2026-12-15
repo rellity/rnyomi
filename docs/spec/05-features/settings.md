@@ -14,6 +14,7 @@ This document lists every user-visible preference in v1, with its storage key, t
   The screen shows the last 400 lines of the selected log.
 - **SET-05** *Check for updates* (More → About) asks the GitHub releases API for the latest release of `rellity/rnyomi` and compares its tag with the installed version (semver; a pre-release sorts before its release). If the release is newer, a dialog shows its version and notes, with *Later* and *Download*. *Download* opens the release's APK asset (or the release page when it has none) in the browser. With `app.checkUpdates` on, the same check runs once per launch and stays silent when it fails or finds nothing. With it off, rnyomi makes no update request unless the user taps *Check for updates* (NFR-20). Releases are built by `.github/workflows/release.yml` when a `v<version>` tag is pushed.
 - **SET-06** *Install* in the update dialog (SET-05) downloads the release's APK inside rnyomi, into the app cache, and shows its progress on More → About (*Downloading 0.3.0… 42%*). It then opens Android's own package installer on it through a `content://` URI from expo-file-system's FileProvider, with `expo-intent-launcher`. The first time, Android asks the user to let rnyomi install apps (`REQUEST_INSTALL_PACKAGES`). If the installer is closed without installing, tapping *Check for updates* again reopens it without downloading again. A failed download can be retried the same way. Without an APK asset, it opens the release page in the browser. Downloaded APKs are deleted at the next start.
+- **SET-07** *App lock.* With `app.lock` on, rnyomi starts locked. It locks again when it comes back from the background after at least `app.lockAfter` (immediately, 1, 5 or 15 minutes, or 1 hour). While locked, a full-screen cover hides the app and the device's own prompt opens at once (biometrics, with the device PIN, pattern or password as fallback, through `expo-local-authentication`). *Unlock* asks again after a failed or cancelled prompt. Leaving the app for the prompt itself doesn't count as going to the background. Turning `app.lock` on needs a device screen lock and asks for it once to confirm. Without one, or if the prompt is refused, the setting goes back off. Background work (downloads, scheduled refresh) is not affected. To keep the recent-apps preview hidden too, use `app.secureScreen = always`.
 
 ## Screen structure (More → Settings)
 
@@ -27,6 +28,8 @@ This document lists every user-visible preference in v1, with its storage key, t
 | `app.secureScreen` | `never` \| `incognito` \| `always` | `never` | Sets FLAG_SECURE (blocks screenshots and recents preview) |
 | `app.startTab` | `library` \| `updates` \| `browse` \| `history` | `library` | |
 | `app.checkUpdates` | bool | false | Checks the project's GitHub releases for a new app version at launch (SET-05, NFR-20). Also on More → About |
+| `app.lock` | bool | false | SET-07 |
+| `app.lockAfter` | `immediately` \| `1m` \| `5m` \| `15m` \| `1h` | `immediately` | SET-07 |
 
 ### Library
 | Key | Type | Default | Ref |

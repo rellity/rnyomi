@@ -18,6 +18,7 @@ import { shareAsync } from 'expo-sharing';
 
 import { ExpoReaderDevice } from '../data/native/ExpoReaderDevice';
 import { appVisibility } from '../data/native/appVisibility';
+import { localAuthenticator } from '../data/native/localAuthenticator';
 import { NativeRefreshSchedule } from '../data/native/NativeRefreshSchedule';
 import { NativeWorkPort } from '../data/native/NativeWorkPort';
 import { keepScheduleInSync, runScheduledRefresh, type UpdateTexts } from '../domain/library/scheduledRefresh';
@@ -35,6 +36,7 @@ import { SourceGatewayImpl } from '../data/sources/SourceGatewayImpl';
 import { expoApkInstaller } from '../data/updates/expoApkInstaller';
 import { githubLatestRelease } from '../data/updates/githubReleases';
 import { AppUpdater, UpdateService } from '../domain/updates/updates';
+import { AppLock } from '../domain/security/appLock';
 import { ChallengeBroker } from '../domain/sources/challenge';
 import { effectiveUserAgent } from '../domain/sources/userAgent';
 import { rnyomiMihon } from '../data/mihon/MihonNative';
@@ -196,7 +198,8 @@ export function createServices(db: Database): Services {
   const updater = new AppUpdater(Platform.OS === 'android' ? expoApkInstaller : null, (url) => void Linking.openURL(url));
   void updater.cleanup(); // APKs from earlier updates
   keepScheduleInSync(settings, refreshSchedule);
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, updater, challenges, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  const appLock = new AppLock(() => settings.get('app.lock'), () => settings.get('app.lockAfter'));
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, updater, challenges, appLock, auth: localAuthenticator, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**
