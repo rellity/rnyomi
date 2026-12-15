@@ -4,6 +4,9 @@
  */
 import { MAX_INDEX_BYTES, normalizeRepoUrl, parseRepoIndex } from '../../domain/plugins/repoIndex';
 import { isMihonLibSupported, isMihonPluginId, mihonPluginId, legacyEntriesToIndex, legacyLang, parseMihonDocument } from '../../domain/plugins/mihonIndex';
+import type { NativePreference } from '../mihon/MihonNative';
+import { nativeIdOf, toMihonError } from '../mihon/MihonSource';
+import { mihonPreferences } from '../mihon/mihonPreferences';
 import { compareSemver, isApiSupported, parseSemver } from '../../domain/plugins/semver';
 import {
   InstallError,
@@ -64,6 +67,9 @@ export interface MihonInstaller {
   installed(): Promise<{ loaded: MihonLoaded[]; failed: { pkg: string; error: string }[] }>;
   /** Re-reads the extensions installed on the device (MHN-09). */
   rescan?(): Promise<void>;
+  /** MHN-07: extension settings. */
+  preferences?(id: string): Promise<NativePreference[]>;
+  setPreference?(id: string, key: string, value: unknown): Promise<boolean>;
 }
 
 /** Marks plugin rows for shared extensions: rnyomi doesn't own their APK. */
@@ -111,6 +117,9 @@ async function fetchLimited(f: typeof fetch, url: string, limit: number): Promis
 }
 
 export class PluginManager implements PluginService {
+  /** MHN-07: the last values read from each Mihon source's settings. */
+  private readonly mihonPrefValues = new Map<string, Record<string, unknown>>();
+
   private listeners = new Set<() => void>();
   private snapshot: PluginCatalog | null = null;
   private busy: Record<string, BusyState> = {};
@@ -615,17 +624,50 @@ export class PluginManager implements PluginService {
   }
 
   async getPreferences(sourceId: string): Promise<PreferenceDef[]> {
-    if (isMihonPluginId(this.sourceInfo(sourceId).pluginId)) return []; // MHN-07: not yet
+    if (isMihonPluginId(this.sourceInfo(sourceId).pluginId)) {
+      // MHN-07: the extension's own preference screen, with values from its SharedPreferences.
+      const m = this.o.mihon;
+      if (!m?.preferences) return [];
+      let raw: NativePreference[];
+      try {
+        raw = await m.preferences(nativeIdOf(sourceId));
+      } catch (e) {
+        throw toMihonError(e);
+      }
+      const { defs, values } = mihonPreferences(raw);
+      this.mihonPrefValues.set(sourceId, values);
+      return defs;
+    }
     const defs = await this.o.host.source(this.sourceInfo(sourceId)).getPreferences();
     this.o.host.markSecretKeys(sourceId, defs.filter((d) => d.type === 'text' && d.secret).map((d) => d.key)); // NFR-18
     return defs;
   }
 
   getPreferenceValues(sourceId: string): Record<string, unknown> {
+    const mihon = this.mihonPrefValues.get(sourceId);
+    if (mihon) return { ...mihon };
     return this.o.host.getPrefValues(sourceId);
   }
 
-  setPreference(sourceId: string, key: string, value: unknown): void {
+  setPreference(sourceId: string, key: string, value: unknown): void | Promise<boolean> {
+    const cached = this.mihonPrefValues.get(sourceId);
+    if (cached) {
+      const m = this.o.mihon;
+      if (!m?.setPreference) return Promise.resolve(false);
+      const before = cached[key];
+      cached[key] = value;
+      return m.setPreference(nativeIdOf(sourceId), key, value).then(
+        (ok) => {
+          if (!ok) cached[key] = before; // the extension refused it
+          this.changed();
+          return ok;
+        },
+        (e: unknown) => {
+          cached[key] = before;
+          throw toMihonError(e);
+        },
+      );
+    }
     this.o.host.setPref(sourceId, key, value);
     this.changed();
   }

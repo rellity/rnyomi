@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
 
+import { isMihonPluginId } from '../../../domain/plugins/mihonIndex';
 import type { PreferenceDef } from '../../../domain/sources/types';
-import { EmptyState, ErrorRow, ListRow, Screen, SwitchRow } from '../../../ui/components';
+import { EmptyState, ErrorRow, ListRow, Screen, SwitchRow, Text } from '../../../ui/components';
+import { Sheet, Snackbar, type SnackbarMessage } from '../../../ui/components/media';
 import { useTheme } from '../../../ui/theme/ThemeContext';
 import { minTouch, radius, spacing, typography } from '../../../ui/theme/tokens';
 import { describeError, type UserError } from '../../shared/errors';
@@ -14,7 +16,9 @@ import { useServices } from '../../shared/services';
 export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'SourceSettings'>) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { plugins } = useServices();
+  const { plugins, sources } = useServices();
+  const [multi, setMulti] = useState<Extract<PreferenceDef, { type: 'multi' }> | null>(null);
+  const [snack, setSnack] = useState<SnackbarMessage | null>(null);
   const { sourceId, title } = route.params;
   const [defs, setDefs] = useState<PreferenceDef[] | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>(() => plugins.getPreferenceValues(sourceId));
@@ -29,7 +33,12 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
     let live = true;
     plugins
       .getPreferences(sourceId)
-      .then((d) => live && setDefs(d))
+      .then((d) => {
+        if (!live) return;
+        setDefs(d);
+        // Mihon extensions report their values with their definitions.
+        setValues(plugins.getPreferenceValues(sourceId));
+      })
       .catch((e: unknown) => live && setError(describeError(t, e, title)));
     return () => {
       live = false;
@@ -37,9 +46,20 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
   }, [plugins, sourceId, title, t, attempt]);
 
   const set = (key: string, value: unknown) => {
-    plugins.setPreference(sourceId, key, value);
+    const saved = plugins.setPreference(sourceId, key, value);
     setValues((v) => ({ ...v, [key]: value }));
+    // An extension may refuse a value: show what it kept.
+    if (saved) {
+      saved.then(
+        () => setValues(plugins.getPreferenceValues(sourceId)),
+        (e: unknown) => {
+          setValues(plugins.getPreferenceValues(sourceId));
+          setSnack({ text: describeError(t, e, title).message });
+        },
+      );
+    }
   };
+  const mihon = isMihonPluginId(sources.info(sourceId)?.pluginId ?? null);
 
   if (error) {
     return (
@@ -71,8 +91,16 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
     );
   }
 
+  const multiValue = multi ? ((values[multi.key] as string[] | undefined) ?? multi.default) : [];
+
   return (
-    <Screen scroll>
+    <Screen>
+      <ScrollView>
+      {mihon ? (
+        <Text variant="caption" muted style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}>
+          {t('sourceSettings.restartHint')}
+        </Text>
+      ) : null}
       {defs.map((d) => {
         const value = values[d.key] ?? d.default;
         switch (d.type) {
@@ -82,6 +110,7 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
             return (
               <ListRow
                 key={d.key}
+                testID={`pref-${d.key}`}
                 title={d.title}
                 subtitle={d.options.find((o) => o.value === value)?.label ?? String(value)}
                 onPress={() =>
@@ -92,10 +121,23 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
                 }
               />
             );
+          case 'multi': {
+            const chosen = Array.isArray(value) ? (value as string[]) : [];
+            const labels = d.options.filter((o) => chosen.includes(o.value)).map((o) => o.label);
+            return (
+              <ListRow
+                key={d.key}
+                testID={`pref-${d.key}`}
+                title={d.title}
+                subtitle={labels.length ? labels.join(', ') : (d.summary ?? t('sourceSettings.noneSelected'))}
+                onPress={() => setMulti(d)}
+              />
+            );
+          }
           case 'text':
             return (
               <View key={d.key} style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.xs }}>
-                <ListRow title={d.title} />
+                <ListRow title={d.title} subtitle={d.summary} />
                 <TextInput
                   accessibilityLabel={d.title}
                   defaultValue={String(value ?? '')}
@@ -108,6 +150,19 @@ export function SourceSettingsScreen({ route, navigation }: RootScreenProps<'Sou
             );
         }
       })}
+      </ScrollView>
+      <Sheet visible={!!multi} onClose={() => setMulti(null)} title={multi?.title ?? ''}>
+        {multi?.options.map((o) => (
+          <SwitchRow
+            key={o.value}
+            testID={`pref-${multi.key}-${o.value}`}
+            title={o.label}
+            value={multiValue.includes(o.value)}
+            onValueChange={(on) => set(multi.key, on ? [...multiValue, o.value] : multiValue.filter((x) => x !== o.value))}
+          />
+        ))}
+      </Sheet>
+      <Snackbar message={snack} onHide={() => setSnack(null)} />
     </Screen>
   );
 }

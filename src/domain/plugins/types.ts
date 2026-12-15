@@ -92,7 +92,11 @@ export interface PluginService {
   getLogs(pluginId: string): LogLine[];
   getPreferences(sourceId: string): Promise<PreferenceDef[]>;
   getPreferenceValues(sourceId: string): Record<string, unknown>;
-  setPreference(sourceId: string, key: string, value: unknown): void;
+  /**
+   * Saves a value. Mihon extensions answer asynchronously and may refuse a value
+   * (their change listener); read getPreferenceValues again once it settles.
+   */
+  setPreference(sourceId: string, key: string, value: unknown): void | Promise<boolean>;
 }
 
 export class RepoValidationError extends Error {

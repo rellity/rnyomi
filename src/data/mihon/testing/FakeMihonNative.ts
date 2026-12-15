@@ -1,4 +1,4 @@
-import type { NativeExtension, NativeFilter, RnyomiMihonModule } from '../MihonNative';
+import type { NativeExtension, NativeFilter, NativePreference, RnyomiMihonModule } from '../MihonNative';
 
 /** In-memory stand-in for the Kotlin module, for tests. */
 export class FakeMihonNative implements RnyomiMihonModule {
@@ -107,6 +107,22 @@ export class FakeMihonNative implements RnyomiMihonModule {
   async cover(id: string, url: string) {
     this.rec('cover', id, url);
     return `file:///cache/mihon-images/${encodeURIComponent(`cover|${url}`)}`;
+  }
+
+  /** MHN-07: per-source settings as the native side describes them; `refuse` keys reject changes. */
+  prefs: Record<string, NativePreference[]> = {};
+  refuse = new Set<string>();
+  async preferences(id: string): Promise<NativePreference[]> {
+    this.calls.push({ fn: 'preferences', args: [id] });
+    return structuredClone(this.prefs[id] ?? []);
+  }
+  async setPreference(id: string, key: string, value: unknown): Promise<boolean> {
+    this.calls.push({ fn: 'setPreference', args: [id, key, value] });
+    if (this.refuse.has(key)) return false;
+    const p = (this.prefs[id] ?? []).find((x) => x.key === key);
+    if (!p) throw Object.assign(new Error(`setting ${key}`), { code: 'NOT_FOUND' });
+    p.value = value;
+    return true;
   }
 
   async webUrl(id: string, mangaUrl: string) {

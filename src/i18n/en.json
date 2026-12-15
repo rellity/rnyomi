@@ -602,5 +602,7 @@
   "categories.error.duplicate": "A category with that name already exists",
   "categories.pickTitle_one": "Set categories",
   "categories.pickTitle_other": "Set categories for {{count}} series",
-  "categories.sortFor": "Sorting “{{name}}”"
+  "categories.sortFor": "Sorting “{{name}}”",
+  "sourceSettings.restartHint": "Some extension settings only apply after rnyomi restarts.",
+  "sourceSettings.noneSelected": "None selected"
 }

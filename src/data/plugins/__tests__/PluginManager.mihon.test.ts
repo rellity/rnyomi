@@ -149,12 +149,39 @@ describe('@req MHN-02 install, uninstall, startup check', () => {
     expect(first.db.get('SELECT status FROM plugin WHERE id = ?', [ID])).toEqual({ status: 'ok' });
   });
 
-  it('has no preferences for Mihon sources yet (MHN-07)', async () => {
+  it("shows an extension's settings with their values, and saves changes through it (MHN-07)", async () => {
     const { manager, native } = setup();
     await manager.addRepo(REPO_JSON);
     native.nextInstall = loaded();
     await manager.install(ID);
-    expect(await manager.getPreferences(`${ID}/9124545289113350724`)).toEqual([]);
+    const sid = `${ID}/9124545289113350724`;
+    native.prefs['9124545289113350724'] = [
+      { type: 'switch', key: 'hd', title: 'HD images', summary: 'Bigger downloads', value: true },
+      { type: 'list', key: 'mirror', title: 'Mirror', value: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+      { type: 'multi', key: 'langs', title: 'Languages', value: ['en'], options: [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }] },
+      { type: 'text', key: 'token', title: 'Token', value: '' },
+      { type: 'preference', key: 'about', title: 'About', value: null },
+    ];
+    const defs = await manager.getPreferences(sid);
+    expect(defs.map((d) => [d.type, d.key])).toEqual([
+      ['switch', 'hd'],
+      ['list', 'mirror'],
+      ['multi', 'langs'],
+      ['text', 'token'],
+    ]);
+    expect(defs[0]).toMatchObject({ summary: 'Bigger downloads' });
+    expect(manager.getPreferenceValues(sid)).toEqual({ hd: true, mirror: 'b', langs: ['en'], token: '' });
+
+    await expect(manager.setPreference(sid, 'langs', ['en', 'fr'])).resolves.toBe(true);
+    expect(native.calls.find((c) => c.fn === 'setPreference')).toEqual({ fn: 'setPreference', args: ['9124545289113350724', 'langs', ['en', 'fr']] });
+    expect(manager.getPreferenceValues(sid).langs).toEqual(['en', 'fr']);
+
+    // The extension's change listener refused it: the old value stays.
+    native.refuse.add('mirror');
+    await expect(manager.setPreference(sid, 'mirror', 'a')).resolves.toBe(false);
+    expect(manager.getPreferenceValues(sid).mirror).toBe('b');
+    // A setting that went away fails with its code, and the value is restored.
+    await expect(manager.setPreference(sid, 'gone', 1)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

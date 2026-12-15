@@ -93,6 +93,20 @@ export interface RnyomiMihonModule {
   /** Fetches a cover with a plain GET on the source's client and headers; returns a file:// URI. */
   cover(id: string, url: string): Promise<string>;
   webUrl(id: string, mangaUrl: string): Promise<string | null>;
+  /** MHN-07: the extension's settings with their current values. */
+  preferences?(id: string): Promise<NativePreference[]>;
+  /** False when the extension's change listener refused the value. */
+  setPreference?(id: string, key: string, value: unknown): Promise<boolean>;
+}
+
+export interface NativePreference {
+  type: string;
+  key: string;
+  title: string;
+  summary?: string | null;
+  enabled?: boolean;
+  value: unknown;
+  options?: { value: string; label: string }[];
 }
 
 /** Null where the module isn't built in (tests, iOS, Expo Go). */

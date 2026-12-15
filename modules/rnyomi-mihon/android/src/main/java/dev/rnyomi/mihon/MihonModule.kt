@@ -37,6 +37,24 @@ class MihonModule : Module() {
     }
   }
 
+  /** As [io], on the main thread (extension settings: change listeners may touch the UI). */
+  private suspend fun <T> main(block: suspend () -> T): T {
+    withContext(Dispatchers.IO) { ExtensionStore.init(context) }
+    return withContext(Dispatchers.Main) {
+      try {
+        block()
+      } catch (e: MihonException) {
+        Log.w(TAG, "${e.code}: ${e.message}", e.cause ?: e)
+        throw CodedException(e.code, e.message, e)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        Log.e(TAG, "Unexpected failure", e)
+        throw CodedException("PLUGIN_ERROR", "${e.javaClass.simpleName}: ${e.message}", e)
+      }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("RnyomiMihon")
 
@@ -102,5 +120,9 @@ class MihonModule : Module() {
       io { SourceBridge.cover(context, id, url) }
     }
     AsyncFunction("webUrl") Coroutine { id: String, mangaUrl: String -> io { SourceBridge.webUrl(id, mangaUrl) } }
+
+    // MHN-07: extension settings. Built and changed on the main thread: change listeners may show toasts.
+    AsyncFunction("preferences") Coroutine { id: String -> main { SourcePreferences.describe(context, id) } }
+    AsyncFunction("setPreference") Coroutine { id: String, key: String, value: Any? -> main { SourcePreferences.set(context, id, key, value) } }
   }
 }

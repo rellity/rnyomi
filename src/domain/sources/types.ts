@@ -104,8 +104,10 @@ export interface FilterValue {
 
 export type PreferenceDef =
   | { type: 'switch'; key: string; title: string; summary?: string; default: boolean }
-  | { type: 'list'; key: string; title: string; options: SelectOption[]; default: string }
-  | { type: 'text'; key: string; title: string; default: string; secret?: boolean };
+  | { type: 'list'; key: string; title: string; summary?: string; options: SelectOption[]; default: string }
+  | { type: 'text'; key: string; title: string; summary?: string; default: string; secret?: boolean }
+  /** Several values from a list. Mihon extensions only (MHN-07). */
+  | { type: 'multi'; key: string; title: string; summary?: string; options: SelectOption[]; default: string[] };
 
 export type UrlMatch =
   | { type: 'manga'; manga: MangaKey }
