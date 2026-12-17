@@ -118,6 +118,26 @@ describe('@req RDR-16 next chapter preload', () => {
 });
 
 describe('@req RDR-15 adjacent chapter in the same instance', () => {
+  it('shares the neighbours\' pages for the views past each transition, and loads the previous chapter\'s last image', async () => {
+    const { h, id, chapters, rc } = await setup();
+    h.settings.set('reader.preloadCount', 2);
+    await rc.open(id, chapters[1]!.id, 'first');
+    await settle();
+    expect(rc.getState().prevPages?.map((p) => p.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(h.images.calls).toContain('https://fake.test/c1/4.png');
+    expect(rc.getState().nextPages).toBeNull(); // not near the end yet
+    rc.setPage(4);
+    await settle();
+    expect(rc.getState().nextPages?.[0]?.index).toBe(0);
+    // A new chapter starts with neither.
+    await rc.goChapter(1);
+    expect(rc.getState()).toMatchObject({ chapter: { id: chapters[2]!.id } });
+    await settle();
+    expect(rc.getState().nextPages).toBeNull();
+    rc.close();
+  });
+
+
   it('switches chapters, writes history for both, marks the finished one read', async () => {
     const { h, id, chapters, rc } = await setup();
     await rc.open(id, chapters[0]!.id);

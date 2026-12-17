@@ -30,7 +30,12 @@ import { TransitionView } from '../components/TransitionView';
 import { ZoomableView, type EdgeDir } from '../components/ZoomableView';
 import { createReaderController } from '../controller';
 
-type Item = { kind: 'prev' } | { kind: 'next' } | { kind: 'page'; page: ReaderPage; half?: Half; /** RDR-21 stitched group end. */ last?: number };
+type Item =
+  | { kind: 'prev' }
+  | { kind: 'next' }
+  /** RDR-15: past a transition, the start of the next chapter (dir 1) or the end of the previous one (-1); settling here switches chapters. */
+  | { kind: 'edge'; dir: 1 | -1 }
+  | { kind: 'page'; page: ReaderPage; half?: Half; /** RDR-21 stitched group end. */ last?: number };
 type Viewable = { index?: number | null; item: Item };
 
 const BACKGROUNDS = { black: '#000', gray: '#808080', white: '#fff', auto: '#000' } as const;
@@ -75,6 +80,12 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [edges, setEdges] = useState<{ gen: number; map: Map<number, string> }>({ gen: -1, map: new Map() });
   const list = useRef<FlatList<Item>>(null);
   const scrollY = useRef(0);
+  // RDR-15: chapter switches from swiping happen only after the user scrolled (not while the list settles), once each.
+  const userScrolled = useRef(false);
+  const switching = useRef(false);
+  useEffect(() => {
+    userScrolled.current = false;
+  }, [st.generation]);
 
   const { mangaId, chapterId } = route.params ?? {};
   useEffect(() => {
@@ -135,21 +146,28 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const items = useMemo<Item[]>(() => {
     const display = displayItems(st.pages.length, pageSizes ?? new Map(), split, rtl, stitch, stitchOffset);
     return [
+      ...(st.prev ? [{ kind: 'edge' as const, dir: -1 as const }] : []),
       { kind: 'prev' },
       ...display.map((d) => ({ kind: 'page' as const, page: st.pages[d.page]!, ...(d.half ? { half: d.half } : {}), ...(d.last !== undefined ? { last: d.last } : {}) })),
       { kind: 'next' },
+      ...(st.next ? [{ kind: 'edge' as const, dir: 1 as const }] : []),
     ];
-  }, [st.pages, pageSizes, split, rtl, stitch, stitchOffset]);
+  }, [st.pages, pageSizes, split, rtl, stitch, stitchOffset, st.prev, st.next]);
+  const pageItems = useMemo(() => items.filter((i): i is Extract<Item, { kind: 'page' }> => i.kind === 'page'), [items]);
+  // Items before the first page: the previous chapter's edge (if any) and its transition.
+  const lead = items.findIndex((i) => i.kind === 'page');
+  const prevAt = items.findIndex((i) => i.kind === 'prev');
+  const nextAt = items.findIndex((i) => i.kind === 'next');
   const positionOfPage = useCallback(
-    (page: number) =>
-      1 + itemOfPage(items.slice(1, -1).map((i) => (i.kind === 'page' ? { page: i.page.index, ...(i.last !== undefined ? { last: i.last } : {}) } : { page: 0 })), page),
-    [items],
+    (page: number) => lead + itemOfPage(pageItems.map((i) => ({ page: i.page.index, ...(i.last !== undefined ? { last: i.last } : {}) })), page),
+    [pageItems, lead],
   );
   const pageOfPosition = (position: number) => {
     const it = items[position];
     if (!it) return st.page;
     // A stitched page counts as read up to its last slice (RDR-21).
     if (it.kind === 'page') return it.last ?? it.page.index;
+    if (it.kind === 'edge') return st.page;
     return it.kind === 'prev' ? -1 : st.pages.length;
   };
   const load = useCallback((p: ReaderPage) => rc.image(p), [rc]);
@@ -159,7 +177,19 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const posRef = useRef(-1);
   // Seeking with the page bar keeps the menu open (the list scrolls after the seek, too).
   const seekingUntil = useRef(0);
+  /** RDR-15: the user moved onto the page past a transition: open that chapter. */
+  const crossTo = (dir: 1 | -1) => {
+    if (switching.current) return;
+    switching.current = true;
+    void rc.goChapter(dir).finally(() => (switching.current = false));
+  };
+
   const pageChanged = (position: number) => {
+    const it = items[position];
+    if (it?.kind === 'edge') {
+      if (userScrolled.current) crossTo(it.dir);
+      return;
+    }
     posRef.current = position;
     const page = pageOfPosition(position);
     if (page !== st.page && Date.now() > seekingUntil.current) setOverlay(false); // RDR-03
@@ -184,8 +214,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const currentPosition = () => {
     const known = posRef.current;
     if (known >= 0 && known < items.length && pageOfPosition(known) === st.page) return known;
-    if (st.page < 0) return 0;
-    if (st.page >= st.pages.length) return items.length - 1;
+    if (st.page < 0) return prevAt;
+    if (st.page >= st.pages.length) return nextAt;
     return positionOfPage(st.page);
   };
 
@@ -197,8 +227,9 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
       return;
     }
     const position = currentPosition();
-    if (dir === 1 && position >= items.length - 1) return void rc.goChapter(1);
-    if (dir === -1 && position <= 0) return void rc.goChapter(-1);
+    // On a transition, a tap or key in its direction opens that chapter.
+    if (dir === 1 && position >= nextAt) return void rc.goChapter(1);
+    if (dir === -1 && position <= prevAt) return void rc.goChapter(-1);
     goTo(position + dir);
   };
 
@@ -232,6 +263,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
 
   const onPagedScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!size) return;
+    userScrolled.current = true;
     const { x, y } = e.nativeEvent.contentOffset;
     pageChanged(Math.round(horizontal ? x / size.width : y / size.height));
   };
@@ -241,16 +273,27 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const viewableRef = useRef<(position: number) => void>(() => {});
   useLayoutEffect(() => {
     viewableRef.current = (position) => {
-      if (webtoon) pageChanged(Math.max(1, position));
+      if (!webtoon) return;
+      const it = items[position];
+      // The previous-chapter transition above page 1 doesn't move the page back (only its edge switches chapters).
+      pageChanged(it?.kind === 'prev' ? lead : position);
     };
   });
   // FlatList requires a stable callback; it forwards to the latest handler.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Viewable[] }) => {
     const idx = viewableItems.map((v) => v.index ?? 0).sort((a, b) => a - b);
     if (!idx.length) return;
+    const first = idx[0]!;
     const last = idx[idx.length - 1]!;
+    const firstItem = viewableItems.find((v) => v.index === first)?.item;
     const lastItem = viewableItems.find((v) => v.index === last)?.item;
-    viewableRef.current(lastItem?.kind === 'next' ? last - 1 : idx[0]!);
+    // RDR-15: the next chapter's start reached the top (the transition scrolled away), or going back the
+    // previous chapter's end is all that is left on screen: switch.
+    if (firstItem?.kind === 'edge' && firstItem.dir === 1) return viewableRef.current(first);
+    if (lastItem?.kind === 'edge' && lastItem.dir === -1) return viewableRef.current(last);
+    const end = lastItem?.kind === 'edge' ? last - 1 : last;
+    const endItem = viewableItems.find((v) => v.index === end)?.item;
+    viewableRef.current(endItem?.kind === 'next' ? end - 1 : firstItem?.kind === 'edge' ? first + 1 : first);
   });
 
   const gen = st.generation;
@@ -299,8 +342,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const bg = background === 'auto' ? autoBackground(pageEdge ?? null) : BACKGROUNDS[background];
   const total = st.pages.length;
   // RDR-21: page numbers count stitched pages (with 2, pages 1–2 are page 1).
-  const shownTotal = stitch ? items.length - 2 : total;
-  const shownPage = (page: number) => (stitch && page >= 0 ? positionOfPage(Math.min(page, total - 1)) - 1 : page);
+  const shownTotal = stitch ? pageItems.length : total;
+  const shownPage = (page: number) => (stitch && page >= 0 ? positionOfPage(Math.min(page, total - 1)) - lead : page);
   // The page bar's load state per shown page (a stitched page is loaded when all its slices are).
   const shownGroups = useMemo(
     () =>
@@ -320,8 +363,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     [shownGroups, rc],
   );
   const pageOfShown = (i: number) => {
-    const it = items[i + 1];
-    return stitch && it?.kind === 'page' ? it.page.index : i;
+    const it = pageItems[i];
+    return stitch && it ? it.page.index : i;
   };
   const filters = pageFilters(grayscale, invert);
   const dim = brightnessOverlay(brightness);
@@ -376,6 +419,29 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     );
   };
 
+  // RDR-15: what lies past a transition: the next chapter's first page or the previous chapter's last,
+  // so settling there and switching chapters shows the same picture.
+  const renderEdge = (dir: 1 | -1, pageW: number) => {
+    const target = dir === 1 ? st.next : st.prev;
+    const pages = dir === 1 ? st.nextPages : st.prevPages;
+    const page = pages ? (dir === 1 ? pages[0] : pages[pages.length - 1]) : undefined;
+    if (!target || !page) return <ChapterLoading testID={`edge-loading-${dir}`} label={t('reader.loading')} />;
+    return (
+      <PageView
+        page={page}
+        load={(p) => rc.image(p, target.id)}
+        progress={rc.progress}
+        width={pageW}
+        height={size!.height}
+        webtoon={webtoon}
+        scaleType={scaleType}
+        sourceName={sourceName}
+        pageNumber={page.index + 1}
+        testIDPrefix={`edge${dir}`}
+      />
+    );
+  };
+
   const body = () => {
     if (!size || !st.chapter) {
       return st.load.status === 'error' ? null : <ChapterLoading label={t('reader.loading')} />;
@@ -403,7 +469,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         getItemLayout={webtoon ? undefined : (_d, index) => ({ length: horizontal ? size.width : size.height, offset: (horizontal ? size.width : size.height) * index, index })}
         onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: false }), 50)}
         onMomentumScrollEnd={webtoon ? undefined : onPagedScrollEnd}
-        onScrollBeginDrag={() => setOverlay(false)}
+        onScrollBeginDrag={() => {
+          userScrolled.current = true;
+          setOverlay(false);
+        }}
         onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={32}
         onViewableItemsChanged={onViewable}
@@ -411,7 +480,9 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         windowSize={5}
         initialNumToRender={3}
         maxToRenderPerBatch={3}
-        keyExtractor={(it, i) => (it.kind === 'page' ? `p${it.page.index}${it.half ?? ''}${it.last !== undefined ? `-${it.last}` : ''}` : `${it.kind}${i}`)}
+        keyExtractor={(it, i) =>
+          it.kind === 'page' ? `p${it.page.index}${it.half ?? ''}${it.last !== undefined ? `-${it.last}` : ''}` : it.kind === 'edge' ? `edge${it.dir}` : `${it.kind}${i}`
+        }
         ItemSeparatorComponent={mode === 'webtoon_gaps' ? () => <View style={{ height: 16 }} /> : undefined}
         renderItem={({ item }) => {
           if (item.kind === 'page') {
@@ -431,6 +502,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
               </ZoomableView>
             );
           }
+          if (item.kind === 'edge') {
+            const edge = renderEdge(item.dir, pageW);
+            return webtoon ? <View style={{ paddingHorizontal: pad }}>{edge}</View> : <View style={{ width: size.width, height: size.height, justifyContent: 'center' }}>{edge}</View>;
+          }
           const transition = (
             <TransitionView
               dir={item.kind === 'next' ? 1 : -1}
@@ -440,7 +515,6 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
               height={webtoon ? size.height * 0.6 : size.height}
               nextError={item.kind === 'next' && st.nextLoad.status === 'error' ? st.nextLoad.error : null}
               onRetry={() => rc.retryNext()}
-              onGo={() => void rc.goChapter(item.kind === 'next' ? 1 : -1)}
             />
           );
           return webtoon ? (

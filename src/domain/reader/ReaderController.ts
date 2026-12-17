@@ -43,6 +43,10 @@ export interface ReaderState {
   next: Chapter | null;
   /** RDR-16 background load of the next chapter. */
   nextLoad: Load;
+  /** RDR-15: the next chapter's pages once preloaded (its first page is shown past the transition). */
+  nextPages: ReaderPage[] | null;
+  /** RDR-15: the previous chapter's pages, loaded near the start (its last page is shown before the transition). */
+  prevPages: ReaderPage[] | null;
 }
 
 const initial: ReaderState = {
@@ -57,6 +61,8 @@ const initial: ReaderState = {
   prev: null,
   next: null,
   nextLoad: { status: 'idle' },
+  nextPages: null,
+  prevPages: null,
 };
 
 /** Preloads downloading at once; the page being shown never waits for them. */
@@ -67,6 +73,7 @@ export class ReaderController {
   private listeners = new Set<() => void>();
   private abort = new AbortController();
   private pageLists = new Map<number, Promise<ReaderPage[]>>();
+  private prevLoading: number | null = null;
   private images = new Map<string, Promise<PageImage>>();
   /** Which chapter and page each cached image belongs to, for releasing (RDR-08). */
   private imageOwner = new Map<string, { chapterId: number | undefined; index: number }>();
@@ -129,6 +136,8 @@ export class ReaderController {
       pages: [],
       load: { status: 'loading' },
       nextLoad: { status: 'idle' },
+      nextPages: null,
+      prevPages: null,
       generation: this.state.generation + 1,
     });
     try {
@@ -179,6 +188,7 @@ export class ReaderController {
     this.queue = [...ahead.map((i) => ({ page: pages[i]!, chapterId: chapter.id })), ...this.queue.filter((q) => q.chapterId === nextId)];
     this.pump();
     if (page >= pages.length - 1 - n) this.preloadNext();
+    if (page <= n) this.preloadPrev();
   }
 
   private pump(): void {
@@ -198,8 +208,12 @@ export class ReaderController {
   private release(chapterId: number, at: number, preload: number): void {
     const { from, to } = keepWindow(at, preload);
     const nextId = this.state.next?.id;
+    const prevId = this.state.prev?.id;
     for (const [key, owner] of this.imageOwner) {
-      const keep = owner.chapterId === chapterId ? owner.index >= from && owner.index <= to : owner.chapterId === nextId && owner.index < preload + 1;
+      const keep =
+        owner.chapterId === chapterId
+          ? owner.index >= from && owner.index <= to
+          : (owner.chapterId === nextId && owner.index < preload + 1) || owner.chapterId === prevId; // only its last page is loaded
       if (keep) continue;
       this.images.delete(key);
       this.imageOwner.delete(key);
@@ -216,7 +230,7 @@ export class ReaderController {
     this.pageList(next).then(
       (pages) => {
         if (this.state.chapter?.id !== forChapter) return;
-        this.set({ nextLoad: { status: 'ready' } });
+        this.set({ nextLoad: { status: 'ready' }, nextPages: pages });
         this.queue.push(...pages.slice(0, this.o.settings.preloadCount()).map((p) => ({ page: p, chapterId: next.id })));
         this.pump();
       },
@@ -225,6 +239,30 @@ export class ReaderController {
         if (this.state.chapter?.id === forChapter) this.set({ nextLoad: { status: 'error', error: toSourceError(e) } });
       },
     );
+  }
+
+  /** RDR-15: near the start, resolve the previous chapter's pages and its last image, for going back. */
+  private preloadPrev(): void {
+    const prev = this.state.prev;
+    if (!prev || this.state.prevPages || this.prevLoading === prev.id) return;
+    this.prevLoading = prev.id;
+    const forChapter = this.state.chapter?.id;
+    this.pageList(prev)
+      .then(
+        (pages) => {
+          if (this.state.chapter?.id !== forChapter) return;
+          this.set({ prevPages: pages });
+          const last = pages[pages.length - 1];
+          if (last) {
+            this.queue.push({ page: last, chapterId: prev.id });
+            this.pump();
+          }
+        },
+        () => this.pageLists.delete(prev.id), // it loads (with its own error) when opened
+      )
+      .finally(() => {
+        if (this.prevLoading === prev.id) this.prevLoading = null;
+      });
   }
 
   retryNext(): void {

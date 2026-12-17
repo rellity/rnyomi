@@ -32,6 +32,7 @@ export function PageView({
   sourceName,
   onOpenWebView,
   pageNumber,
+  testIDPrefix = 'page',
   half,
   cropBorders = false,
   wantAnalysis = false,
@@ -53,6 +54,8 @@ export function PageView({
   sourceName: string;
   onOpenWebView?: () => void;
   pageNumber: number;
+  /** Prefix for test IDs (the previews past a transition, RDR-15). */
+  testIDPrefix?: string;
   /** Dual-page split: show one half of a spread. */
   half?: Half;
   cropBorders?: boolean;
@@ -141,7 +144,7 @@ export function PageView({
     return (
       <View accessibilityLabel={label} style={{ width, height: webtoon ? height * 0.8 : height, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
         {current.status === 'loading' ? (
-          <PageLoading testID={`page-loading-${pageNumber}`} pageNumber={pageNumber} progress={fetched} />
+          <PageLoading testID={`${testIDPrefix}-loading-${pageNumber}`} pageNumber={pageNumber} progress={fetched} />
         ) : (
           <PageError error={current.error} sourceName={sourceName} onRetry={() => { setState({ key, status: 'loading' }); setAttempt((a) => a + 1); }} onOpenWebView={onOpenWebView} pageNumber={pageNumber} />
         )}
@@ -196,7 +199,7 @@ export function PageView({
         {/* Invisible copy to learn the intrinsic size. */}
         {!ratio ? <Image source={sourceOf(img)} style={{ width: 1, height: 1, opacity: 0 }} onLoad={onLoad} onError={onError} /> : null}
         {ratio ? (
-          <View testID={`page-tiles-${pageNumber}`} style={{ width: W, height: fitH }}>
+          <View testID={`${testIDPrefix}-tiles-${pageNumber}`} style={{ width: W, height: fitH }}>
             {tileRects(W, fitH, img.tiles.cols, img.tiles.rows, img.tiles.order).map((r, i) => (
               <View key={i} style={{ position: 'absolute', left: r.dx, top: r.dy, width: r.w, height: r.h, overflow: 'hidden' }}>
                 <Image source={sourceOf(img)} style={{ position: 'absolute', left: -r.sx, top: -r.sy, width: W, height: fitH }} />
@@ -212,7 +215,7 @@ export function PageView({
     // Slices stacked at the page width; paged mode scrolls them.
     const scale = width / pageSlices[0]!.width;
     const column = (
-      <View testID={`page-slices-${pageNumber}`}>
+      <View testID={`${testIDPrefix}-slices-${pageNumber}`}>
         {pageSlices.map((sl) => (
           <Image key={sl.uri} source={{ uri: sl.uri }} style={{ width, height: sl.height * scale }} />
         ))}
@@ -232,8 +235,8 @@ export function PageView({
     const l = croppedLayout(size.w, size.h, pageCrop, width, height, half, webtoon ? 'width' : 'contain');
     return withLoading(
       <View accessibilityLabel={label} style={{ width, height: webtoon ? l.frameH : height, alignItems: 'center', justifyContent: 'center' }}>
-        <View testID={`page-frame-${pageNumber}${half ? `-${half}` : ''}`} style={{ width: l.frameW, height: l.frameH, overflow: 'hidden' }}>
-          <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
+        <View testID={`${testIDPrefix}-frame-${pageNumber}${half ? `-${half}` : ''}`} style={{ width: l.frameW, height: l.frameH, overflow: 'hidden' }}>
+          <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
         </View>
       </View>,
     );
@@ -241,7 +244,7 @@ export function PageView({
 
   if (webtoon) {
     return withLoading(
-      <Image testID={`page-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onProgress={onProgress} onError={onError} />,
+      <Image testID={`${testIDPrefix}-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onProgress={onProgress} onError={onError} />,
     );
   }
 
@@ -251,7 +254,7 @@ export function PageView({
   if (scrollTall) {
     return withLoading(
       <ScrollView style={{ width, height }} accessibilityLabel={label}>
-        <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
+        <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
       </ScrollView>,
     );
   }
@@ -262,15 +265,15 @@ export function PageView({
     const side = zoomStart === 'auto' ? (rtl ? 'right' : 'left') : zoomStart;
     const x = side === 'left' ? 0 : side === 'right' ? overflow : overflow / 2;
     return (
-      <ScrollView testID={`page-wide-${pageNumber}`} horizontal style={{ width, height }} contentOffset={{ x, y: 0 }} accessibilityLabel={label}>
-        <Image testID={`page-image-${pageNumber}`} source={sourceOf(img)} style={{ width: wideW, height }} onLoad={onLoad} onError={onError} />
+      <ScrollView testID={`${testIDPrefix}-wide-${pageNumber}`} horizontal style={{ width, height }} contentOffset={{ x, y: 0 }} accessibilityLabel={label}>
+        <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ width: wideW, height }} onLoad={onLoad} onError={onError} />
       </ScrollView>
     );
   }
   return withLoading(
     <View style={{ width, height }} accessibilityLabel={label}>
       <Image
-        testID={`page-image-${pageNumber}`}
+        testID={`${testIDPrefix}-image-${pageNumber}`}
         source={sourceOf(img)}
         style={StyleSheet.absoluteFill}
         resizeMode={scaleType === 'original' ? 'center' : scaleType === 'fit_height' ? 'cover' : 'contain'}

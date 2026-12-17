@@ -17,7 +17,6 @@ export function TransitionView({
   width,
   height,
   nextError,
-  onGo,
   onRetry,
 }: {
   dir: 1 | -1;
@@ -26,7 +25,6 @@ export function TransitionView({
   width: number;
   height: number;
   nextError?: SourceError | null;
-  onGo: () => void;
   onRetry?: () => void;
 }) {
   const { t } = useTranslation();
@@ -48,7 +46,9 @@ export function TransitionView({
               {onRetry ? <Button testID="transition-retry" kind="secondary" label={t('common.retry')} onPress={onRetry} /> : null}
             </>
           ) : null}
-          <Button testID={dir === 1 ? 'transition-go-next' : 'transition-go-prev'} label={dir === 1 ? t('reader.readNext') : t('reader.readPrev')} onPress={onGo} />
+          <Text variant="caption" style={{ ...fg, color: '#888' }}>
+            {dir === 1 ? t('reader.swipeNext') : t('reader.swipePrev')}
+          </Text>
         </>
       ) : (
         <Text variant="heading" style={fg}>

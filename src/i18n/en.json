@@ -618,5 +618,7 @@
   "lock.confirm": "Confirm to turn on the app lock",
   "lock.failed": "Not unlocked. Try again.",
   "lock.unavailableTitle": "No screen lock",
-  "lock.unavailable": "Set a screen lock (PIN, pattern, password or fingerprint) on your device first, then turn the app lock on."
+  "lock.unavailable": "Set a screen lock (PIN, pattern, password or fingerprint) on your device first, then turn the app lock on.",
+  "reader.swipeNext": "Keep going to start it",
+  "reader.swipePrev": "Keep going back to open it"
 }

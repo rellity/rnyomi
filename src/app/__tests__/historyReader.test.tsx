@@ -200,7 +200,16 @@ describe('@req RDR-01 mode from the reader sheet', () => {
 });
 
 describe('@req RDR-14 transition page', () => {
-  it('shows the next chapter and switches in place (RDR-15)', async () => {
+  const swipeTo = async (index: number) => {
+    await act(async () => {
+      fireEvent(screen.getByTestId('reader-pager'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+      fireEvent(screen.getByTestId('reader-pager'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: index * 300, y: 0 } } });
+    });
+    await act(flush);
+    await act(flush);
+  };
+
+  it('@req RDR-15 swiping past the transition opens the next chapter, with no button', async () => {
     const { h, ids, ch } = await setup();
     const [c1, c2] = ch(ids[0]!);
     h.settings.set('reader.showTapZonesOnOpen', false);
@@ -208,7 +217,62 @@ describe('@req RDR-14 transition page', () => {
     await openReader(h, ids[0]!, c1!.id);
     expect(screen.getByText('Next: Alpha 2')).toBeTruthy();
     expect(screen.getByText(en['reader.notDownloaded'])).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('transition-go-next'));
+    expect(screen.queryByTestId('transition-go-next')).toBeNull();
+    // Past the card waits the next chapter's first page (preloaded near the end).
+    expect(screen.getByTestId('edge1-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+    // Items: transition, 5 pages, transition, next chapter's start.
+    await swipeTo(6);
+    expect(h.library.getChapter(c1!.id)!.read).toBe(true); // reaching the transition finishes the chapter (RDR-12)
+    await swipeTo(7);
+    expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+    expect(screen.getByTestId('page-number').props.children).toBe('1 / 5');
+  });
+
+  it('@req RDR-15 swiping back past the first transition opens the previous chapter at its last page', async () => {
+    const { h, ids, ch } = await setup();
+    const [c1, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    await openReader(h, ids[0]!, c2!.id);
+    // Items: previous chapter's end, transition, 5 pages, transition, next chapter's start.
+    await swipeTo(0);
+    expect(screen.getByTestId('page-number').props.children).toBe('5 / 5');
+    expect(screen.getByTestId('page-image-5').props.source.uri).toBe(`https://fake.test${c1!.url}/4.png`);
+  });
+
+  it('the last chapter ends at its transition; nothing lies past it', async () => {
+    const { h, ids, ch } = await setup();
+    const c3 = ch(ids[0]!)[2]!;
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.library.saveProgress(c3.id, { lastPageRead: 4 });
+    await openReader(h, ids[0]!, c3.id);
+    expect(screen.getByText(en['reader.noNext'])).toBeTruthy();
+    expect(screen.queryByTestId('edge-loading-1')).toBeNull();
+    expect(screen.queryByTestId('edge1-image-1')).toBeNull();
+  });
+
+  it('settling without a user swipe does not switch chapters', async () => {
+    const { h, ids, ch } = await setup();
+    const [, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    await openReader(h, ids[0]!, c2!.id);
+    await act(async () => {
+      fireEvent(screen.getByTestId('reader-pager'), 'viewableItemsChanged', { viewableItems: [{ index: 0, item: { kind: 'edge', dir: -1 } }], changed: [] });
+    });
+    await act(flush);
+    expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+  });
+
+  it('@req RDR-15 webtoon: scrolling the next chapter to the top opens it', async () => {
+    const { h, ids, ch } = await setup();
+    const [c1, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.settings.set('reader.defaultMode', 'webtoon');
+    h.library.saveProgress(c1!.id, { lastPageRead: 4 });
+    await openReader(h, ids[0]!, c1!.id);
+    await act(async () => {
+      fireEvent(screen.getByTestId('reader-pager'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+      fireEvent(screen.getByTestId('reader-pager'), 'viewableItemsChanged', { viewableItems: [{ index: 7, item: { kind: 'edge', dir: 1 } }], changed: [] });
+    });
     await act(flush);
     await act(flush);
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
