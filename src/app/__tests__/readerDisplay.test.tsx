@@ -51,6 +51,30 @@ describe('@req RDR-05 zoom: pan while zoomed, page change only past the edge', (
       fireGestureHandler(pan, [{ state: State.BEGAN }, { state: State.ACTIVE, translationX: 0 }, { translationX: -400 }, { state: State.END, translationX: -400 }]),
     );
     expect(pageNumber()).toBe('2 / 5');
+    // The new page isn't zoomed: swiping works again.
+    expect(pager().props.scrollEnabled).toBe(true);
+  });
+
+  it('turning the page with a tap while zoomed zooms out and lets the pager swipe again', async () => {
+    await reader();
+    // A quick double tap on a tap zone zooms the page (the usual way to get here by accident).
+    await act(async () => fireGestureHandler(getByGestureTestId('page-zoom-1-double'), [{ x: 290, y: 300 }]));
+    await act(flush);
+    expect(pager().props.scrollEnabled).toBe(false);
+    await tapAt('page-zoom-1', 290, 300);
+    expect(pageNumber()).toBe('2 / 5');
+    expect(pager().props.scrollEnabled).toBe(true);
+    // Coming back, page 1 is no longer zoomed either.
+    await tapAt('page-zoom-2', 10, 300);
+    expect(pageNumber()).toBe('1 / 5');
+    expect(pager().props.scrollEnabled).toBe(true);
+  });
+
+  it('a touch that moves is a swipe, not a tap', async () => {
+    await reader();
+    // The gesture mock doesn't apply movement limits, so check the configured one: past 16 px a tap fails.
+    expect((getByGestureTestId('page-zoom-1-tap') as unknown as { config: { maxDist?: number } }).config.maxDist).toBe(16);
+    expect((getByGestureTestId('page-zoom-1-double') as unknown as { config: { maxDist?: number } }).config.maxDist).toBe(16);
   });
 });
 

@@ -53,7 +53,7 @@ Show a chapter's pages quickly and comfortably, keep progress saved, and move be
 
 **Zoom:**
 - Pinch to zoom (1×–5×). Double-tap toggles between fit and 2× at the tap point. Panning is clamped to the page bounds.
-- **RDR-05** In paged modes, while zoomed in, a horizontal swipe pans the image. A page change happens only when the image is already at its edge and the gesture continues. In webtoon mode, zooming scales the whole strip and vertical scroll keeps working.
+- **RDR-05** In paged modes, while zoomed in, a horizontal swipe pans the image. A page change happens only when the image is already at its edge and the gesture continues. Zoom belongs to one page. However the page changes (edge drag, tap zone, volume key, page bar, chapter switch), the page left behind zooms out, so swiping between pages works again on the new one. A touch that moves more than 16 px is never a tap or double-tap, so a swipe can't land as a tap where the finger lifts. In webtoon mode, zooming scales the whole strip and vertical scroll keeps working.
 
 ## Display settings (reader sheet → *Display* tab; global, no per-series override unless stated)
 | Setting | Options | Default |

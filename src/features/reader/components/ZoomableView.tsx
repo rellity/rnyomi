@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -6,6 +6,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { DOUBLE_TAP_ZOOM, MAX_ZOOM, MIN_ZOOM } from '../../../domain/reader/display';
 
 export type EdgeDir = 'left' | 'right' | 'up' | 'down';
+
+/** How far a finger may move and still tap (px). */
+const TAP_SLOP = 16;
 
 /**
  * Pinch (1×–5×), double-tap (fit ↔ 2× at the tap point) and pan clamped to the
@@ -24,6 +27,7 @@ export function ZoomableView({
   onEdge,
   initialX = 0,
   axis = 'both',
+  resetSignal,
   testID,
 }: {
   width: number;
@@ -39,10 +43,14 @@ export function ZoomableView({
    * the zoomed strip sideways.
    */
   axis?: 'both' | 'x';
+  /** Changing this zooms out (the reader moved to another page while this one was zoomed). */
+  resetSignal?: number;
   testID?: string;
 }) {
   // The pan is enabled only while zoomed, so it never takes swipes from the pager.
-  const [zoomedJs, setZoomedJs] = useState(false);
+  // Tagged with the reset signal it was set under: a reset makes it read as unzoomed.
+  const [zoomedState, setZoomedState] = useState({ on: false, at: resetSignal });
+  const zoomedJs = zoomedState.on && zoomedState.at === resetSignal;
   const scale = useSharedValue(1);
   // Where an animated zoom is heading; pan limits use it so panning during the animation is right.
   const target = useSharedValue(1);
@@ -51,8 +59,20 @@ export function ZoomableView({
   const start = useSharedValue({ scale: 1, x: 0, y: 0 });
   const zoomed = useSharedValue(false);
 
+  const lastReset = useRef(resetSignal);
+  useEffect(() => {
+    if (resetSignal === lastReset.current) return;
+    lastReset.current = resetSignal;
+    if (!zoomed.get() && target.get() <= 1.01) return;
+    target.set(1);
+    scale.set(1);
+    tx.set(initialX);
+    ty.set(0);
+    zoomed.set(false);
+  }, [resetSignal, zoomed, target, scale, tx, ty, initialX]);
+
   const report = (z: boolean) => {
-    setZoomedJs(z);
+    setZoomedState({ on: z, at: resetSignal });
     onZoomChange?.(z);
   };
   const edge = (d: EdgeDir) => onEdge?.(d);
@@ -118,9 +138,11 @@ export function ZoomableView({
       else if (-ly - overY > 48) scheduleOnRN(edge, 'up');
     });
 
+  // A tap that moves more than this is a swipe, never a tap (it would otherwise fire where the finger lifts).
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .maxDuration(250)
+    .maxDistance(TAP_SLOP)
     .onEnd((e) => {
       if (target.get() > 1.01) {
         target.set(1);
@@ -142,6 +164,7 @@ export function ZoomableView({
 
   const singleTap = Gesture.Tap()
     .maxDuration(250)
+    .maxDistance(TAP_SLOP)
     .requireExternalGestureToFail(doubleTap)
     .onEnd((e) => {
       scheduleOnRN(tap, e.absoluteX, e.absoluteY);

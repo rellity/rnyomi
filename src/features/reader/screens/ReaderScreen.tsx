@@ -52,7 +52,12 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [overlay, setOverlay] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
+  // RDR-05: which page is zoomed (the pager stops scrolling for it); leaving it unzooms it.
+  // Tagged with the chapter generation, so a new chapter starts unzoomed.
+  const [zoomState, setZoomState] = useState<{ gen: number; key: string } | null>(null);
+  const [unzoomTick, setUnzoomTick] = useState(0);
+  const zoomedKey = zoomState && zoomState.gen === st.generation ? zoomState.key : null;
+  const zoomed = zoomedKey !== null;
   const [tapLayout] = useSetting('reader.tapLayout');
   const [tapInvert] = useSetting('reader.tapInvert');
   const [showZones] = useSetting('reader.showTapZonesOnOpen');
@@ -189,6 +194,11 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     if (it?.kind === 'edge') {
       if (userScrolled.current) crossTo(it.dir);
       return;
+    }
+    // Turning the page by tap, key or edge drag leaves a zoomed page behind: zoom it out, so the pager scrolls again.
+    if (position !== posRef.current && zoomedKey !== null) {
+      setZoomState(null);
+      setUnzoomTick((n) => n + 1);
     }
     posRef.current = position;
     const page = pageOfPosition(position);
@@ -487,6 +497,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         renderItem={({ item }) => {
           if (item.kind === 'page') {
             if (webtoon) return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
+            const zoomKey = `${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`;
             return (
               <ZoomableView
                 key={`${st.generation}-${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`}
@@ -494,7 +505,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
                 width={size.width}
                 height={size.height}
                 onTap={onTap}
-                onZoomChange={setZoomed}
+                onZoomChange={(z) => setZoomState((cur) => (z ? { gen: st.generation, key: zoomKey } : cur?.key === zoomKey ? null : cur))}
+                resetSignal={unzoomTick}
                 onEdge={onEdge}
                 initialX={0}
               >
