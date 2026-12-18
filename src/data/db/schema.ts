@@ -72,6 +72,8 @@ export const manga = sqliteTable('manga', {
   /** RDR-21: pages joined into one shown page (0 = off), after stitchOffset single pages. */
   stitchPages: integer('stitchPages').notNull().default(0),
   stitchOffset: integer('stitchOffset').notNull().default(0),
+  /** TRN-01: AI translation on for this series. */
+  translate: integer('translate', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const chapter = sqliteTable('chapter', {
@@ -150,6 +152,39 @@ export const mangaCategory = sqliteTable(
   (t) => [primaryKey({ columns: [t.mangaId, t.categoryId] })],
 );
 
+/** TRN-01: translated pages, per chapter page and target language; `regions` is JSON. */
+export const translationPage = sqliteTable(
+  'translation_page',
+  {
+    chapterId: integer('chapterId')
+      .notNull()
+      .references(() => chapter.id, { onDelete: 'cascade' }),
+    pageIndex: integer('pageIndex').notNull(),
+    lang: text('lang').notNull(),
+    model: text('model').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    regions: text('regions').notNull(),
+    createdAt: integer('createdAt').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chapterId, t.pageIndex, t.lang] })],
+);
+
+/** TRN-02: a series' glossary and story summary per target language. */
+export const translationMemory = sqliteTable(
+  'translation_memory',
+  {
+    mangaId: integer('mangaId')
+      .notNull()
+      .references(() => manga.id, { onDelete: 'cascade' }),
+    lang: text('lang').notNull(),
+    glossary: text('glossary').notNull().default('[]'),
+    summary: text('summary').notNull().default(''),
+    updatedAt: integer('updatedAt').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.mangaId, t.lang] })],
+);
+
 /** HIS-05: single-row lifetime reading time across all series. */
 export const readTotal = sqliteTable('read_total', {
   id: integer('id').primaryKey(),
@@ -174,4 +209,6 @@ export const allTables = {
   setting,
   category,
   manga_category: mangaCategory,
+  translation_page: translationPage,
+  translation_memory: translationMemory,
 } as const;

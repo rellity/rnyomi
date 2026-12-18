@@ -14,6 +14,7 @@ import { useTheme } from '../../../ui/theme/ThemeContext';
 import { minTouch, radius, spacing } from '../../../ui/theme/tokens';
 import type { RootScreenProps } from '../../shared/navigation';
 import { useServices, useSetting } from '../../shared/services';
+import { TranslationKeyPanel } from '../components/TranslationKeyPanel';
 
 /** Renders every registry entry of one section with a control matched to its type. */
 export function SettingsSectionScreen({ route, navigation }: RootScreenProps<'SettingsSection'>) {
@@ -34,6 +35,7 @@ export function SettingsSectionScreen({ route, navigation }: RootScreenProps<'Se
 
   return (
     <Screen scroll>
+      {section === 'translate' ? <TranslationKeyPanel /> : null}
       {keysInSection(section).map((key) => (
         <SettingRow key={key} settingKey={key} />
       ))}

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(process.argv[2] ?? join(fileURLToPath(import.meta.url), '..', '..'));
 const specDir = join(root, 'docs', 'spec');
-const ID = /\b(?:DAT|PLG|ARC|LIB|BRW|DET|RDR|DL|HIS|LOC|SET|NFR|MHN)-\d{2}\b/g;
+const ID = /\b(?:DAT|PLG|ARC|LIB|BRW|DET|RDR|DL|HIS|LOC|SET|NFR|MHN|TRN)-\d{2}\b/g;
 
 function* walk(dir, filter) {
   for (const name of readdirSync(dir)) {

@@ -9,6 +9,8 @@ import { SourceError } from '../../../domain/sources/errors';
 import { Button, Text } from '../../../ui/components';
 import { spacing } from '../../../ui/theme/tokens';
 import { describeError } from '../../shared/errors';
+import { imageRect } from '../../../domain/translate/layout';
+import { TranslationLayer, usePageTranslation } from './TranslationLayer';
 
 export type ScaleType = 'fit_screen' | 'fit_width' | 'fit_height' | 'original' | 'smart_fit';
 
@@ -139,6 +141,10 @@ export function PageView({
 
   const boxH = webtoon ? (ratio ? width * ratio : height * 0.8) : height;
   const label = t('reader.pageLabel', { page: pageNumber });
+  // TRN-04: the page's translation, drawn over the image where its text is.
+  const tr = usePageTranslation(page.index);
+  const layer = (rect: { left: number; top: number; width: number; height: number }) =>
+    tr ? <TranslationLayer testID={`${testIDPrefix}-translation-${pageNumber}`} translation={tr} rect={rect} /> : null;
 
   if (current.status !== 'ready') {
     return (
@@ -237,14 +243,25 @@ export function PageView({
       <View accessibilityLabel={label} style={{ width, height: webtoon ? l.frameH : height, alignItems: 'center', justifyContent: 'center' }}>
         <View testID={`${testIDPrefix}-frame-${pageNumber}${half ? `-${half}` : ''}`} style={{ width: l.frameW, height: l.frameH, overflow: 'hidden' }}>
           <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ position: 'absolute', ...l.image }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
+          {layer(l.image)}
         </View>
       </View>,
     );
   }
 
   if (webtoon) {
+    const image = (
+      <Image testID={`${testIDPrefix}-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onProgress={onProgress} onError={onError} />
+    );
     return withLoading(
-      <Image testID={`${testIDPrefix}-image-${pageNumber}`} accessibilityLabel={label} source={sourceOf(img)} style={{ width, height: boxH }} resizeMode="contain" onLoad={onLoad} onProgress={onProgress} onError={onError} />,
+      tr ? (
+        <View style={{ width, height: boxH }}>
+          {image}
+          {layer(imageRect(tr.width, tr.height, width, boxH, 'contain'))}
+        </View>
+      ) : (
+        image
+      ),
     );
   }
 
@@ -255,6 +272,7 @@ export function PageView({
     return withLoading(
       <ScrollView style={{ width, height }} accessibilityLabel={label}>
         <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ width, height: width * ratio! }} onLoad={onLoad} onProgress={onProgress} onError={onError} />
+        {layer({ left: 0, top: 0, width, height: width * ratio! })}
       </ScrollView>,
     );
   }
@@ -267,6 +285,7 @@ export function PageView({
     return (
       <ScrollView testID={`${testIDPrefix}-wide-${pageNumber}`} horizontal style={{ width, height }} contentOffset={{ x, y: 0 }} accessibilityLabel={label}>
         <Image testID={`${testIDPrefix}-image-${pageNumber}`} source={sourceOf(img)} style={{ width: wideW, height }} onLoad={onLoad} onError={onError} />
+        {layer({ left: 0, top: 0, width: wideW, height })}
       </ScrollView>
     );
   }
@@ -281,6 +300,7 @@ export function PageView({
         onProgress={onProgress}
         onError={onError}
       />
+      {tr ? layer(imageRect(tr.width, tr.height, width, height, scaleType === 'original' ? 'center' : scaleType === 'fit_height' ? 'cover' : 'contain')) : null}
     </View>,
   );
 }

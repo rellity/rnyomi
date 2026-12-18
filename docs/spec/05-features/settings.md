@@ -111,6 +111,19 @@ This document lists every user-visible preference in v1, with its storage key, t
 |---|---|---|
 | `local.folders` | SAF URI[] | [] |
 
+### Translation (AI)
+| Key | Type | Default | Ref |
+|---|---|---|---|
+| `translate.provider` | `anthropic` \| `openrouter` \| `nanogpt` \| `arli` \| `openai` \| `custom` | `anthropic` | TRN-05 |
+| `translate.claudeModel` | `claude-opus-5-5` \| `claude-sonnet-5-5` \| `claude-haiku-5-5` | `claude-opus-5-5` | TRN-05 |
+| `translate.model` | string | `` | TRN-05, model id for OpenAI-compatible providers |
+| `translate.baseUrl` | string | `` | TRN-05, overrides the provider's base URL (required for `custom`) |
+| `translate.target` | `en` \| `fil` \| `es` \| `pt` \| `fr` \| `de` \| `it` \| `id` \| `vi` \| `th` \| `ru` \| `ja` \| `ko` \| `zh` | `en` | TRN-02 |
+| `translate.sfx` | bool | false | TRN-02, translate sound effects too |
+| `translate.spentUsd` | number | 0 | TRN-05. Internal: running estimate of Claude spending; not shown as a setting |
+
+API keys are not settings: each provider's key is kept in the device's secure store (Android Keystore), never in the database or backups.
+
 ### Advanced
 Actions (not stored values): *Clear image cache* (shows the size), *Clear all cookies*, *Clear WebView data*, *Clean up orphaned series* (DAT-04, run now), *Reindex downloads* (DAT-05, run now), *Export database* (copy of `rnyomi.db`), *Show app logs*. Plus the stored setting `advanced.userAgent` (string, empty = the built-in browser `User-Agent`, PLG-18).
 

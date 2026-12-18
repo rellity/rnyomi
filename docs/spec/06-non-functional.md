@@ -37,7 +37,7 @@
 - **NFR-19** WebView: JavaScript is on only in the challenge/login browser. The host never adds a JS bridge to it. File access is off.
 
 ## Privacy
-- **NFR-20** No analytics, telemetry, ads or third-party SDKs that contact the network. The only network destinations are user-added repos, installed plugins' requests, and an optional GitHub releases check for app updates (off by default, `app.checkUpdates`).
+- **NFR-20** No analytics, telemetry, ads or third-party SDKs that contact the network. The only network destinations are user-added repos, installed plugins' requests, an optional GitHub releases check for app updates (off by default, `app.checkUpdates`), and the AI translation provider the user chose, only while a series has translation on (TRN).
 - **NFR-21** Incognito mode (RDR-13) prevents history and progress writes. With `app.secureScreen = incognito` it also blocks screenshots while incognito.
 
 ## Content

@@ -8,7 +8,7 @@ import { settingKeys, settingsRegistry } from '../registry';
 
 const settingsSpec = readFileSync(join(__dirname, '../../../../docs/spec/05-features/settings.md'), 'utf8');
 const specKeys = new Set(
-  [...settingsSpec.matchAll(/`((?:app|library|browse|details|reader|downloads|local|advanced)\.[A-Za-z.]+)`/g)].map(
+  [...settingsSpec.matchAll(/`((?:app|library|browse|details|reader|downloads|local|translate|advanced)\.[A-Za-z.]+)`/g)].map(
     (m) => m[1]!,
   ),
 );
