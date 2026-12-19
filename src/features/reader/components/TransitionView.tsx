@@ -39,16 +39,12 @@ export function TransitionView({
             {dir === 1 ? t('reader.nextChapter', { name: label(to) }) : t('reader.prevChapter', { name: label(to) })}
           </Text>
           {info.gap > 0 ? <Text style={{ ...fg, color: '#f5b041' }}>{t('reader.gap', { count: info.gap })}</Text> : null}
-          <Text style={{ ...fg, color: '#aaa' }}>{to.downloaded ? t('reader.downloaded') : t('reader.notDownloaded')}</Text>
           {nextError ? (
             <>
               <Text style={{ ...fg, color: '#ec7063' }}>{t('reader.nextFailed')}</Text>
               {onRetry ? <Button testID="transition-retry" kind="secondary" label={t('common.retry')} onPress={onRetry} /> : null}
             </>
           ) : null}
-          <Text variant="caption" style={{ ...fg, color: '#888' }}>
-            {dir === 1 ? t('reader.swipeNext') : t('reader.swipePrev')}
-          </Text>
         </>
       ) : (
         <Text variant="heading" style={fg}>

@@ -547,6 +547,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
           it.kind === 'page' ? `p${it.page.index}${it.half ?? ''}${it.last !== undefined ? `-${it.last}` : ''}` : it.kind === 'edge' ? `edge${it.dir}` : `${it.kind}${i}`
         }
         ItemSeparatorComponent={mode === 'webtoon_gaps' ? () => <View style={{ height: 16 }} /> : undefined}
+        // RDR-15: room past each end, so a neighbour's page shorter than the screen can still scroll
+        // up to the top (or fill the screen going back), which is what switches chapters.
+        ListHeaderComponent={webtoon && st.prev ? <View testID="webtoon-start-space" style={{ height: size.height }} /> : undefined}
+        ListFooterComponent={webtoon && st.next ? <View testID="webtoon-end-space" style={{ height: size.height }} /> : undefined}
         renderItem={({ item }) => {
           if (item.kind === 'page') {
             if (webtoon) return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;

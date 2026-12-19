@@ -216,7 +216,9 @@ describe('@req RDR-14 transition page', () => {
     h.library.saveProgress(c1!.id, { lastPageRead: 4 });
     await openReader(h, ids[0]!, c1!.id);
     expect(screen.getByText('Next: Alpha 2')).toBeTruthy();
-    expect(screen.getByText(en['reader.notDownloaded'])).toBeTruthy();
+    // Just the chapters: no download state, no hint, no button.
+    expect(screen.queryByText(en['reader.notDownloaded'])).toBeNull();
+    expect(screen.queryByText(en['reader.swipeNext'])).toBeNull();
     expect(screen.queryByTestId('transition-go-next')).toBeNull();
     // Past the card waits the next chapter's first page (preloaded near the end).
     expect(screen.getByTestId('edge1-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
@@ -276,5 +278,15 @@ describe('@req RDR-14 transition page', () => {
     await act(flush);
     await act(flush);
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+  });
+
+  it('@req RDR-15 webtoon: a screen of room past each end lets a short neighbour page reach the top', async () => {
+    const { h, ids, ch } = await setup();
+    const [, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.settings.set('reader.defaultMode', 'webtoon');
+    await openReader(h, ids[0]!, c2!.id);
+    expect(screen.getByTestId('webtoon-end-space').props.style).toMatchObject({ height: 600 });
+    expect(screen.getByTestId('webtoon-start-space').props.style).toMatchObject({ height: 600 });
   });
 });
