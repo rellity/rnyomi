@@ -3,7 +3,7 @@
  * plain and tiled images are downloaded here, ahead of being shown, and handed
  * to the image view as local files; without one they load in the image view
  * straight from the request. XOR/AES-encoded images are fetched here, decoded
- * and handed over as a data URI.
+ * and handed over as a cached file (a data URI only without a file cache).
  */
 import { isAnimatedImage, sniffImageMime } from '../../domain/files/base64';
 import type { PageImage, PageImageLoader } from '../../domain/reader/pages';
@@ -123,7 +123,10 @@ export class PageImagePipeline implements PageImageLoader {
       const bytes = decodeTransform(t, await this.fetchBytes(req, signal));
       const mime = sniffMime(bytes);
       if (!mime) throw new SourceError('PARSE', 'Unsupported image format');
-      return { uri: `data:${mime};base64,${bytesToBase64(bytes)}`, ...(isAnimatedImage(bytes) ? { animated: true } : {}) };
+      const animated = isAnimatedImage(bytes) ? { animated: true } : {};
+      // RDR-08: the decoded page goes to the file cache too, rather than staying in memory as a data URI.
+      if (this.files) return { uri: await this.files.put(`${sourceId}\n${t.type} ${req.url}\n${typeof req.body === 'string' ? req.body : ''}`, bytes), ...animated };
+      return { uri: `data:${mime};base64,${bytesToBase64(bytes)}`, ...animated };
     }
     const tiles = t?.type === 'tiles' ? { tiles: { cols: t.cols, rows: t.rows, order: t.order } } : {};
     // RDR-08: download now, so preloaded pages are really loaded before they are shown.

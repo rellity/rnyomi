@@ -154,6 +154,15 @@ describe('@req RDR-08 preloads download the image itself', () => {
     expect(await pipe.load('s', { index: 2, imageUrl: 'file:///mihon/p2.png' })).toEqual({ uri: 'file:///mihon/p2.png' });
   });
 
+  it('decoded (XOR/AES) pages go to the file cache too, not into memory as a data URI', async () => {
+    const stored: Uint8Array[] = [];
+    const files = { put: async (_key: string, bytes: Uint8Array) => (stored.push(bytes), 'file:///cache/reader/x.png') };
+    const pipe = new PageImagePipeline(gw1(new FakeSource({ id: 's' })), async () => PNG.map((b) => b ^ 1), files);
+    const img = await pipe.load('s', { index: 0, imageUrl: 'https://x.test/a.png', transform: { type: 'xor', key: bytesToBase64(new Uint8Array([1])) } });
+    expect(img).toEqual({ uri: 'file:///cache/reader/x.png' });
+    expect(stored).toEqual([PNG]);
+  });
+
   it('rejects bytes that are not an image', async () => {
     const pipe = new PageImagePipeline(gw1(new FakeSource({ id: 's' })), async () => new Uint8Array([60, 104, 116, 109, 108]), { put: async () => 'file:///x' });
     await expect(pipe.load('s', { index: 0, imageUrl: 'https://x.test/a.png' })).rejects.toMatchObject({ code: 'PARSE' });
