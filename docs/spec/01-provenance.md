@@ -18,7 +18,9 @@ Everything written before that change is still original work. The previous proto
 5. rnyomi keeps its own name, UI copy, icons and palette. It must not present itself as Mihon or Tachiyomi.
 
 ## Licensing
-- rnyomi is licensed under **Apache-2.0** (compatible with the vendored Mihon code).
+- rnyomi's own code is released into the **public domain** under the [Unlicense](../../LICENSE).
+- Vendored files (the roots in `tools/check-provenance.mjs`) keep their upstream licence: Apache-2.0 for the Mihon code, with its text in [`LICENSES/Apache-2.0.txt`](../../LICENSES/Apache-2.0.txt) and attribution in [`NOTICE`](../../NOTICE). Redistributions of rnyomi must keep both.
+- Dependencies keep their own licences (listed in `NOTICE`).
 - Extensions are separate works distributed by repo owners. rnyomi does not distribute extensions or plugins.
 
 ## Content and legal posture

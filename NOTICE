@@ -1,5 +1,13 @@
 rnyomi
-Copyright 2026 the rnyomi authors
+
+rnyomi's own code is released into the public domain under the Unlicense
+(see LICENSE). The exceptions are listed below: they keep their own
+licences, and their notices must be kept when rnyomi is redistributed.
+
+Vendored code (copied into this repository, each file marked with a
+"// Vendored from ..." header) lives under
+modules/rnyomi-mihon/android/src/main/java/{eu,tachiyomi,mihon} and is
+licensed under the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt).
 
 This product includes software developed by other projects:
 

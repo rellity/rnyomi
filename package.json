@@ -75,5 +75,6 @@
     "test:coverage": "npm test -- --ci --coverage --coverageReporters=text-summary",
     "ci": "npm run lint && npm run typecheck && npm run test:coverage && npm run check:provenance && npm run check:trace && npm run check:apk"
   },
-  "private": true
+  "private": true,
+  "license": "Unlicense"
 }

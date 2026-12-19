@@ -50,3 +50,9 @@ docs/spec/    the specification
 ```
 
 Import rules (enforced by lint): `features → domain ← data`. Only `app/` wires `data/` into `features/`. Write requirement-tagged tests as `describe('@req XXX-NN …')`.
+
+## Licence
+
+rnyomi's own code is public domain under the [Unlicense](LICENSE): use it for anything, no conditions.
+
+Vendored files keep their upstream licence. The Mihon code under `modules/rnyomi-mihon/android/src/main/java/{eu,tachiyomi,mihon}` is Apache-2.0 ([text](LICENSES/Apache-2.0.txt)), and [`NOTICE`](NOTICE) carries its attribution and the dependencies' licences. Keep both when you redistribute rnyomi.

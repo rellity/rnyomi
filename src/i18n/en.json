@@ -24,7 +24,6 @@
   "about.version": "Version",
   "about.spec": "Implements spec",
   "about.licence": "Licence",
-  "about.licence.tbd": "To be decided before first release",
   "settings.title": "Settings",
   "settings.reset": "Reset section to defaults",
   "settings.reset.confirmTitle": "Reset {{section}} settings?",
@@ -620,5 +619,6 @@
   "lock.unavailableTitle": "No screen lock",
   "lock.unavailable": "Set a screen lock (PIN, pattern, password or fingerprint) on your device first, then turn the app lock on.",
   "reader.swipeNext": "Keep going to start it",
-  "reader.swipePrev": "Keep going back to open it"
+  "reader.swipePrev": "Keep going back to open it",
+  "about.licence.value": "Public domain (Unlicense); vendored Mihon code is Apache-2.0"
 }

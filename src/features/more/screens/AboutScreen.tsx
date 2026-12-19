@@ -76,7 +76,7 @@ export function AboutScreen() {
       />
       <ListRow title={t('update.releases')} subtitle={RELEASES_URL.replace('https://', '')} onPress={() => void Linking.openURL(RELEASES_URL)} />
       <ListRow title={t('about.spec')} subtitle={SPEC_VERSION} />
-      <ListRow title={t('about.licence')} subtitle={t('about.licence.tbd')} />
+      <ListRow title={t('about.licence')} subtitle={t('about.licence.value')} />
     </Screen>
   );
 }
