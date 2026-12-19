@@ -115,7 +115,13 @@ jobs:
             if [ -n "$PREV" ]; then
               echo "## Changes since $PREV"
               echo
-              git log --no-merges --pretty='- %s' "$PREV..$GITHUB_SHA" | grep -E '^- (feat|fix|perf)' || echo "- Maintenance only"
+              # Leave out commits that a later commit in the range reverts ("This reverts <sha>").
+              REVERTED=$(git log --format=%B "$PREV..$GITHUB_SHA" | grep -oE 'reverts (commit )?[0-9a-f]{7,40}' | grep -oE '[0-9a-f]{7,40}$' || true)
+              git log --no-merges --format='%H %s' "$PREV..$GITHUB_SHA" | while read -r sha subject; do
+                skip=no
+                for r in $REVERTED; do case "$sha" in "$r"*) skip=yes ;; esac; done
+                [ "$skip" = no ] && echo "- $subject"
+              done | grep -E '^- (feat|fix|perf)' || echo "- Maintenance only"
             else
               echo "First release built by CI."
             fi
