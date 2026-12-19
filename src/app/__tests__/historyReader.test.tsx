@@ -264,19 +264,80 @@ describe('@req RDR-14 transition page', () => {
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
   });
 
-  it('@req RDR-15 webtoon: scrolling the next chapter to the top opens it', async () => {
+  const stripScroll = async (item: object, index: number, user = true) => {
+    await act(async () => {
+      if (user) fireEvent(screen.getByTestId('reader-pager'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+      fireEvent(screen.getByTestId('reader-pager'), 'viewableItemsChanged', { viewableItems: [{ index, item }], changed: [] });
+    });
+    await act(flush);
+    await act(flush);
+  };
+
+  it('@req RDR-15 webtoon: the chapters are one strip; scrolling the next one to the top makes it current in place', async () => {
     const { h, ids, ch } = await setup();
     const [c1, c2] = ch(ids[0]!);
     h.settings.set('reader.showTapZonesOnOpen', false);
     h.settings.set('reader.defaultMode', 'webtoon');
     h.library.saveProgress(c1!.id, { lastPageRead: 4 });
     await openReader(h, ids[0]!, c1!.id);
-    await act(async () => {
-      fireEvent(screen.getByTestId('reader-pager'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
-      fireEvent(screen.getByTestId('reader-pager'), 'viewableItemsChanged', { viewableItems: [{ index: 7, item: { kind: 'edge', dir: 1 } }], changed: [] });
-    });
-    await act(flush);
-    await act(flush);
+    // Past the transition, the next chapter's pages continue the strip (preloaded near the end).
+    expect(screen.getByTestId('strip1-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+    const pager = screen.getByTestId('reader-pager');
+    await stripScroll({ kind: 'npage', dir: 1, chapterId: c2!.id, pages: [], page: { index: 0 } }, 7);
+    expect(screen.getByTestId('page-number').props.children).toBe('1 / 5');
+    expect(h.library.getChapter(c1!.id)!.read).toBe(true);
+    // Nothing reloaded or jumped: the same list, now with the chapter just read above.
+    expect(screen.getByTestId('reader-pager')).toBe(pager);
+    expect(screen.queryByTestId('reader-loading')).toBeNull();
+    expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+  });
+
+  it('@req RDR-15 webtoon: scrolling back up continues at the end of the previous chapter', async () => {
+    const { h, ids, ch } = await setup();
+    const [c1, c2, c3] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.settings.set('reader.defaultMode', 'webtoon');
+    await openReader(h, ids[0]!, c2!.id);
+    // Above the transition, the previous chapter's pages (loaded near the start) end the strip's top.
+    const strip = () => (screen.getByTestId('reader-pager').props.data as { kind: string; chapterId?: number; page?: { index: number } }[]).map((i) => (i.kind === 'npage' ? `${i.chapterId}:${i.page!.index}` : i.kind === 'page' ? `p${i.page!.index}` : i.kind));
+    expect(strip()).toEqual([...[0, 1, 2, 3, 4].map((i) => `${c1!.id}:${i}`), 'prev', 'p0', 'p1', 'p2', 'p3', 'p4', 'next', ...[0, 1, 2, 3, 4].map((i) => `${c3!.id}:${i}`)]);
+    // They arrived above without moving what's on screen.
+    expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
+    const pager = screen.getByTestId('reader-pager');
+    await stripScroll({ kind: 'npage', dir: -1, chapterId: c1!.id, pages: [], page: { index: 4 } }, 4);
+    expect(screen.getByTestId('page-number').props.children).toBe('5 / 5');
+    expect(screen.getByTestId('reader-pager')).toBe(pager);
+    // The same strip, now read from the previous chapter: nothing left it, so nothing on screen moved.
+    expect(strip()).toEqual([
+      'prev',
+      ...['p0', 'p1', 'p2', 'p3', 'p4'],
+      'next',
+      ...[0, 1, 2, 3, 4].map((i) => `${c2!.id}:${i}`),
+      'join',
+      ...[0, 1, 2, 3, 4].map((i) => `${c3!.id}:${i}`),
+    ]);
+  });
+
+  it('webtoon: the strip settling by itself does not change chapters', async () => {
+    const { h, ids, ch } = await setup();
+    const [c1, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.settings.set('reader.defaultMode', 'webtoon');
+    await openReader(h, ids[0]!, c2!.id);
+    await stripScroll({ kind: 'npage', dir: -1, chapterId: c1!.id, pages: [], page: { index: 4 } }, 4, false);
+    expect(screen.getByTestId('page-number').props.children).toBe('1 / 5');
+  });
+
+  it('@req RDR-15 webtoon: a neighbour not loaded yet stands in until it is, and reaching it opens that chapter', async () => {
+    const { h, ids, ch } = await setup();
+    const [c1, c2] = ch(ids[0]!);
+    h.settings.set('reader.showTapZonesOnOpen', false);
+    h.settings.set('reader.defaultMode', 'webtoon');
+    h.settings.set('reader.preloadCount', 2);
+    await openReader(h, ids[0]!, c1!.id);
+    const data = screen.getByTestId('reader-pager').props.data as { kind: string }[];
+    expect(data.map((i) => i.kind)).toEqual(['prev', 'page', 'page', 'page', 'page', 'page', 'next', 'edge']);
+    await stripScroll(data[7]!, 7);
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
   });
 

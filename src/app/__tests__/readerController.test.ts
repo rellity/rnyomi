@@ -138,6 +138,36 @@ describe('@req RDR-15 adjacent chapter in the same instance', () => {
   });
 
 
+  it('carries on into a preloaded neighbour without reloading; the chapter left behind becomes the other neighbour', async () => {
+    const { h, src, id, chapters, rc } = await setup();
+    h.settings.set('reader.preloadCount', 2);
+    await rc.open(id, chapters[1]!.id, 'first');
+    expect(rc.adopt(1)).toBe(false); // the next chapter isn't loaded yet
+    rc.setPage(4);
+    await settle();
+    const lists = src.calls.filter((c) => c.method === 'getPages').length;
+    const { generation, loadGeneration } = rc.getState();
+    expect(rc.adopt(1)).toBe(true);
+    expect(rc.getState()).toMatchObject({
+      chapter: { id: chapters[2]!.id },
+      load: { status: 'ready' },
+      page: 0,
+      prev: { id: chapters[1]!.id },
+      generation: generation + 1,
+      loadGeneration, // the webtoon strip stays mounted
+    });
+    expect(rc.getState().prevPages?.map((p) => p.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(h.library.getChapter(chapters[1]!.id)!.read).toBe(true);
+    // Going back lands on the previous chapter's last page (or where the strip says), with its next one loaded.
+    expect(rc.adopt(-1)).toBe(true);
+    expect(rc.getState()).toMatchObject({ chapter: { id: chapters[1]!.id }, page: 4, next: { id: chapters[2]!.id }, nextLoad: { status: 'ready' } });
+    expect(rc.getState().nextPages?.map((p) => p.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(rc.adopt(1, 3)).toBe(true);
+    expect(rc.getState().page).toBe(3);
+    expect(src.calls.filter((c) => c.method === 'getPages')).toHaveLength(lists);
+    rc.close();
+  });
+
   it('switches chapters, writes history for both, marks the finished one read', async () => {
     const { h, id, chapters, rc } = await setup();
     await rc.open(id, chapters[0]!.id);

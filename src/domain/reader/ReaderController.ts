@@ -33,6 +33,11 @@ export interface ReaderState {
   mode: ReaderMode;
   /** Increments whenever a different chapter's pages are shown (the view resets its pager). */
   generation: number;
+  /**
+   * Increments when a chapter's pages are (re)loaded. Moving into an adjacent chapter whose pages are
+   * already loaded (`adopt`, RDR-15) keeps it, so the webtoon strip stays mounted and in place.
+   */
+  loadGeneration: number;
   load: Load;
   pages: ReaderPage[];
   /** Current position: -1 = previous-chapter transition, pages.length = next-chapter transition. */
@@ -54,6 +59,7 @@ const initial: ReaderState = {
   chapter: null,
   mode: 'paged_rtl',
   generation: 0,
+  loadGeneration: 0,
   load: { status: 'idle' },
   pages: [],
   page: 0,
@@ -146,7 +152,14 @@ export class ReaderController {
       const first =
         at === 'resume' ? startPage(chapter, pages.length) : at === 'first' ? 0 : at === 'last' ? pages.length - 1 : Math.min(Math.max(0, at), pages.length - 1);
       this.o.tracker.begin(chapter, pages.length);
-      this.set({ pages, load: { status: 'ready' }, page: first, initialPage: first, generation: this.state.generation + 1 });
+      this.set({
+        pages,
+        load: { status: 'ready' },
+        page: first,
+        initialPage: first,
+        generation: this.state.generation + 1,
+        loadGeneration: this.state.loadGeneration + 1,
+      });
       this.afterPageChange();
     } catch (e) {
       this.pageLists.delete(chapter.id);
@@ -276,6 +289,38 @@ export class ReaderController {
     if (!target) return false;
     const fresh = this.o.library.getChapter(target.id) ?? target;
     await this.show(fresh, dir === 1 ? 'first' : 'last');
+    return true;
+  }
+
+  /**
+   * RDR-15: continue into the adjacent chapter whose pages are already loaded, at `page` (default: its
+   * first page going forward, its last going back). Nothing reloads: the chapter just left becomes the
+   * neighbour on the other side, with its pages. False when the neighbour's pages aren't loaded yet.
+   */
+  adopt(dir: 1 | -1, page?: number): boolean {
+    const { chapter: from, pages: fromPages, load } = this.state;
+    const target = dir === 1 ? this.state.next : this.state.prev;
+    const pages = dir === 1 ? this.state.nextPages : this.state.prevPages;
+    if (!from || !target || !pages?.length || load.status !== 'ready') return false;
+    this.o.tracker.end();
+    const chapter = this.o.library.getChapter(target.id) ?? target;
+    const { prev, next } = this.neighbours(chapter);
+    const at = Math.min(Math.max(0, page ?? (dir === 1 ? 0 : pages.length - 1)), pages.length - 1);
+    const back = dir === -1 && next?.id === from.id;
+    this.o.tracker.begin(chapter, pages.length);
+    this.set({
+      chapter,
+      prev,
+      next,
+      pages,
+      page: at,
+      initialPage: at,
+      nextLoad: back ? { status: 'ready' } : { status: 'idle' },
+      nextPages: back ? fromPages : null,
+      prevPages: dir === 1 && prev?.id === from.id ? fromPages : null,
+      generation: this.state.generation + 1,
+    });
+    this.afterPageChange();
     return true;
   }
 

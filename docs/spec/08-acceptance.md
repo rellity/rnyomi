@@ -139,7 +139,7 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | RDR-12 | Reaching the last page marks it read; delete-after-read deletes only after leaving the chapter | E, U |
 | RDR-13 | Opening writes history; duration accumulates; incognito writes nothing | U, E |
 | RDR-14 | Transition page shows the next chapter, a gap warning, and the "no next chapter" case, without download state or hints | C |
-| RDR-15 | Swiping past the end transition opens the next chapter at page 1, past the start transition the previous one at its last page; the neighbour's page is shown there first; no button; webtoon switches when the next chapter reaches the top; settling alone doesn't switch; nothing past the last chapter | C, E |
+| RDR-15 | Swiping past the end transition opens the next chapter at page 1, past the start transition the previous one at its last page, without reloading; the neighbour's page is shown there first; no button; webtoon reads the chapters as one strip that doesn't remount or move when a neighbour becomes current (top of screen) or loads, going back continues at the previous chapter's last page; settling alone doesn't switch; nothing past the last chapter | C, E |
 | RDR-16 | Next chapter's page list is resolved before the end; failure shows on the transition page only | E |
 | RDR-17 | Skip-read and skip-filtered honoured; duplicate numbers prefer the current scanlator | U |
 | RDR-18 | Reader opens a downloaded chapter of an uninstalled-plugin series | E |
