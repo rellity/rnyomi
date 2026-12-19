@@ -3,7 +3,7 @@
     "name": "rnyomi",
     "slug": "rnyomi",
     "scheme": "rnyomi",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "platforms": [
@@ -11,7 +11,7 @@
     ],
     "android": {
       "package": "app.rnyomi",
-      "versionCode": 300,
+      "versionCode": 301,
       "adaptiveIcon": {
         "backgroundColor": "#14121C",
         "foregroundImage": "./assets/android-icon-foreground.png",
