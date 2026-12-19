@@ -1,6 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, AppState, FlatList, StatusBar, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
@@ -94,6 +95,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const [sizes, setSizes] = useState<{ gen: number; map: Map<number, { w: number; h: number }> }>({ gen: -1, map: new Map() });
   const [edges, setEdges] = useState<{ gen: number; map: Map<number, string> }>({ gen: -1, map: new Map() });
   const list = useRef<FlatList<Item>>(null);
+  // Webtoon uses FlashList: it recycles page views instead of mounting new ones while scrolling.
+  const webtoonList = useRef<FlashListRef<Item>>(null);
   const scrollY = useRef(0);
   // RDR-15: chapter switches from swiping happen only after the user scrolled (not while the list settles), once each.
   const userScrolled = useRef(false);
@@ -255,9 +258,14 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     rc.setPage(page);
   };
 
+  const scrollToIndex = (index: number, animated: boolean) => {
+    if (webtoon) void webtoonList.current?.scrollToIndex({ index, animated });
+    else list.current?.scrollToIndex({ index, animated });
+  };
+
   const goTo = (position: number, animated = true) => {
     const clamped = Math.max(0, Math.min(items.length - 1, position));
-    list.current?.scrollToIndex({ index: clamped, animated });
+    scrollToIndex(clamped, animated);
     pageChanged(clamped);
   };
 
@@ -265,7 +273,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   const itemCount = items.length;
   useEffect(() => {
     if (!split || webtoon || st.page < 0) return;
-    list.current?.scrollToIndex({ index: positionOfPage(st.page), animated: false });
+    scrollToIndex(positionOfPage(st.page), false);
     // Only when the number of items changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemCount]);
@@ -282,7 +290,7 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     if (!size) return;
     if (webtoon) {
       // RDR-04: scroll by 75 % of the viewport.
-      list.current?.scrollToOffset({ offset: Math.max(0, scrollY.current + dir * size.height * 0.75), animated: true });
+      webtoonList.current?.scrollToOffset({ offset: Math.max(0, scrollY.current + dir * size.height * 0.75), animated: true });
       return;
     }
     const position = currentPosition();
@@ -456,6 +464,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     if (item.last !== undefined) {
       return (
         <StitchedPages
+          // Its slice sizes belong to these pages (the webtoon list recycles views).
+          key={`c${own ? st.chapter?.id : item.chapterId}-${item.page.index}-${item.last}`}
           pages={pages.slice(item.page.index, item.last + 1)}
           load={pageLoad}
           progress={rc.progress}
@@ -549,92 +559,107 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     const pad = webtoon ? Math.round((size.width * sidePadding) / 100) : 0;
     const pageW = size.width - pad * 2;
     const initial = st.initialPage < 0 ? 0 : positionOfPage(st.initialPage);
-    const pager = (
-      <FlatList
-        ref={list}
+    const renderItem = ({ item }: { item: Item }) => {
+      if (item.kind === 'page') {
+        if (webtoon) return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
+        const zoomKey = `${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`;
+        return (
+          <ZoomableView
+            key={`${st.generation}-${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`}
+            testID={`page-zoom-${item.page.index + 1}${item.half ? `-${item.half}` : ''}`}
+            width={size.width}
+            height={size.height}
+            onTap={onTap}
+            onZoomChange={(z) => setZoomState((cur) => (z ? { gen: st.generation, key: zoomKey } : cur?.key === zoomKey ? null : cur))}
+            resetSignal={unzoomTick}
+            onEdge={onEdge}
+            initialX={0}
+          >
+            {renderPage(item, pageW)}
+          </ZoomableView>
+        );
+      }
+      if (item.kind === 'npage') return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
+      if (item.kind === 'join') {
+        return (
+          <View style={{ paddingHorizontal: pad }}>
+            <TransitionView dir={1} from={item.from} to={item.to} width={pageW} height={size.height * 0.6} nextError={null} onRetry={() => {}} />
+          </View>
+        );
+      }
+      if (item.kind === 'edge') {
+        const edge = renderEdge(item.dir, pageW);
+        return webtoon ? <View style={{ paddingHorizontal: pad }}>{edge}</View> : <View style={{ width: size.width, height: size.height, justifyContent: 'center' }}>{edge}</View>;
+      }
+      const transition = (
+        <TransitionView
+          dir={item.kind === 'next' ? 1 : -1}
+          from={st.chapter!}
+          to={item.kind === 'next' ? st.next : st.prev}
+          width={pageW}
+          height={webtoon ? size.height * 0.6 : size.height}
+          nextError={item.kind === 'next' && st.nextLoad.status === 'error' ? st.nextLoad.error : null}
+          onRetry={() => rc.retryNext()}
+        />
+      );
+      return webtoon ? (
+        <View style={{ paddingHorizontal: pad }}>{transition}</View>
+      ) : (
+        <ZoomableView key={item.kind} testID={`page-zoom-${item.kind}`} width={size.width} height={size.height} onTap={onTap}>
+          {transition}
+        </ZoomableView>
+      );
+    };
+    const common = {
+      testID: 'reader-pager',
+      data: items,
+      showsHorizontalScrollIndicator: false,
+      showsVerticalScrollIndicator: false,
+      initialScrollIndex: initial,
+      onScrollBeginDrag: () => {
+        userScrolled.current = true;
+        setOverlay(false);
+      },
+      onViewableItemsChanged: onViewable,
+      viewabilityConfig: { itemVisiblePercentThreshold: 1 },
+      keyExtractor: itemKey,
+      renderItem,
+    };
+    const pager = webtoon ? (
+      <FlashList
+        ref={webtoonList}
         key={listKey}
-        testID="reader-pager"
-        data={items}
-        horizontal={horizontal}
-        inverted={rtl}
-        pagingEnabled={!webtoon}
-        scrollEnabled={webtoon || !zoomed}
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-        initialScrollIndex={initial}
-        // RDR-15: a neighbour's pages arriving above (or the chapter left behind dropping off) don't move what's on screen.
-        maintainVisibleContentPosition={webtoon ? { minIndexForVisible: 0 } : undefined}
-        getItemLayout={webtoon ? undefined : (_d, index) => ({ length: horizontal ? size.width : size.height, offset: (horizontal ? size.width : size.height) * index, index })}
-        onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: false }), 50)}
-        onMomentumScrollEnd={webtoon ? undefined : onPagedScrollEnd}
-        onScrollBeginDrag={() => {
-          userScrolled.current = true;
-          setOverlay(false);
-        }}
+        {...common}
+        // RDR-15: a neighbour's pages arriving above don't move what's on screen (FlashList keeps the
+        // visible content in place by default); pages render a screen ahead.
+        drawDistance={size.height}
+        // A few spare views to recycle; more would only keep decoded images alive off screen.
+        maxItemsInRecyclePool={4}
+        getItemType={(it) => (it.kind === 'page' || it.kind === 'npage' ? (it.last !== undefined ? 'stitch' : 'page') : it.kind === 'edge' ? 'edge' : 'transition')}
+        extraData={st}
         onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={32}
-        onViewableItemsChanged={onViewable}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 1 }}
-        windowSize={5}
-        initialNumToRender={3}
-        maxToRenderPerBatch={3}
-        keyExtractor={itemKey}
         ItemSeparatorComponent={mode === 'webtoon_gaps' ? () => <View style={{ height: 16 }} /> : undefined}
         // RDR-15: room past each end, so a neighbour's page shorter than the screen can still scroll
         // up to the top (or fill the screen going back), which is what switches chapters.
-        ListHeaderComponent={webtoon && st.prev ? <View testID="webtoon-start-space" style={{ height: size.height }} /> : undefined}
-        ListFooterComponent={webtoon && st.next ? <View testID="webtoon-end-space" style={{ height: size.height }} /> : undefined}
-        renderItem={({ item }) => {
-          if (item.kind === 'page') {
-            if (webtoon) return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
-            const zoomKey = `${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`;
-            return (
-              <ZoomableView
-                key={`${st.generation}-${item.page.index}${item.half ?? ''}${item.last !== undefined ? `-${item.last}` : ''}`}
-                testID={`page-zoom-${item.page.index + 1}${item.half ? `-${item.half}` : ''}`}
-                width={size.width}
-                height={size.height}
-                onTap={onTap}
-                onZoomChange={(z) => setZoomState((cur) => (z ? { gen: st.generation, key: zoomKey } : cur?.key === zoomKey ? null : cur))}
-                resetSignal={unzoomTick}
-                onEdge={onEdge}
-                initialX={0}
-              >
-                {renderPage(item, pageW)}
-              </ZoomableView>
-            );
-          }
-          if (item.kind === 'npage') return <View style={{ paddingHorizontal: pad }}>{renderPage(item, pageW)}</View>;
-          if (item.kind === 'join') {
-            return (
-              <View style={{ paddingHorizontal: pad }}>
-                <TransitionView dir={1} from={item.from} to={item.to} width={pageW} height={size.height * 0.6} nextError={null} onRetry={() => {}} />
-              </View>
-            );
-          }
-          if (item.kind === 'edge') {
-            const edge = renderEdge(item.dir, pageW);
-            return webtoon ? <View style={{ paddingHorizontal: pad }}>{edge}</View> : <View style={{ width: size.width, height: size.height, justifyContent: 'center' }}>{edge}</View>;
-          }
-          const transition = (
-            <TransitionView
-              dir={item.kind === 'next' ? 1 : -1}
-              from={st.chapter!}
-              to={item.kind === 'next' ? st.next : st.prev}
-              width={pageW}
-              height={webtoon ? size.height * 0.6 : size.height}
-              nextError={item.kind === 'next' && st.nextLoad.status === 'error' ? st.nextLoad.error : null}
-              onRetry={() => rc.retryNext()}
-            />
-          );
-          return webtoon ? (
-            <View style={{ paddingHorizontal: pad }}>{transition}</View>
-          ) : (
-            <ZoomableView key={item.kind} testID={`page-zoom-${item.kind}`} width={size.width} height={size.height} onTap={onTap}>
-              {transition}
-            </ZoomableView>
-          );
-        }}
+        ListHeaderComponent={st.prev ? <View testID="webtoon-start-space" style={{ height: size.height }} /> : undefined}
+        ListFooterComponent={st.next ? <View testID="webtoon-end-space" style={{ height: size.height }} /> : undefined}
+      />
+    ) : (
+      <FlatList
+        ref={list}
+        key={listKey}
+        {...common}
+        horizontal={horizontal}
+        inverted={rtl}
+        pagingEnabled
+        scrollEnabled={!zoomed}
+        getItemLayout={(_d, index) => ({ length: horizontal ? size.width : size.height, offset: (horizontal ? size.width : size.height) * index, index })}
+        onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: false }), 50)}
+        onMomentumScrollEnd={onPagedScrollEnd}
+        windowSize={5}
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
       />
     );
     // Webtoon: the whole strip zooms; vertical scrolling stays with the list (RDR-05).

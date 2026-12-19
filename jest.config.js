@@ -11,6 +11,7 @@ const esmPackages = [
   'react-native-reanimated',
   'react-native-worklets',
   'react-native-gesture-handler',
+  '@shopify/flash-list',
   // ESM-only libraries used by the plugin host
   '@jitl/.*',
   'quickjs-emscripten-core',
@@ -32,7 +33,7 @@ const jsTransform = preset.transform['\\.[jt]sx?$'];
 
 module.exports = {
   preset: 'jest-expo',
-  setupFiles: [...(preset.setupFiles ?? []), 'react-native-gesture-handler/jestSetup.js', '<rootDir>/jest.setup.js'],
+  setupFiles: [...(preset.setupFiles ?? []), 'react-native-gesture-handler/jestSetup.js', '@shopify/flash-list/jestSetup', '<rootDir>/jest.setup.js'],
   // The asm.js QuickJS build ships as .mjs only; run it through the same Babel transform.
   transform: { ...preset.transform, '\\.mjs$': jsTransform },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'node'],

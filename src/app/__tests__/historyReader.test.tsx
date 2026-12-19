@@ -8,6 +8,18 @@ import { ReaderScreen } from '../../features/reader/screens/ReaderScreen';
 import en from '../../i18n/en.json';
 import { flush, makeServices, mockNav, pressHeader, renderScreen, tapAt } from '../testing/harness';
 
+// The real FlashList, recording its latest props (its items aren't reachable from the rendered views).
+jest.mock('@shopify/flash-list', () => {
+  const actual = jest.requireActual('@shopify/flash-list');
+  const React = jest.requireActual('react');
+  const mod = { ...actual, lastProps: null as unknown };
+  mod.FlashList = React.forwardRef(function RecordedFlashList(props: Record<string, unknown>, ref: unknown) {
+    mod.lastProps = props;
+    return React.createElement(actual.FlashList, { ...props, ref });
+  });
+  return mod;
+});
+
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNav,
@@ -264,6 +276,9 @@ describe('@req RDR-14 transition page', () => {
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
   });
 
+  /** The webtoon list's items (the real FlashList, with its props recorded). */
+  const listData = () => (jest.requireMock('@shopify/flash-list') as { lastProps: { data: unknown } }).lastProps.data as never;
+
   const stripScroll = async (item: object, index: number, user = true) => {
     await act(async () => {
       if (user) fireEvent(screen.getByTestId('reader-pager'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
@@ -299,7 +314,7 @@ describe('@req RDR-14 transition page', () => {
     h.settings.set('reader.defaultMode', 'webtoon');
     await openReader(h, ids[0]!, c2!.id);
     // Above the transition, the previous chapter's pages (loaded near the start) end the strip's top.
-    const strip = () => (screen.getByTestId('reader-pager').props.data as { kind: string; chapterId?: number; page?: { index: number } }[]).map((i) => (i.kind === 'npage' ? `${i.chapterId}:${i.page!.index}` : i.kind === 'page' ? `p${i.page!.index}` : i.kind));
+    const strip = () => (listData() as { kind: string; chapterId?: number; page?: { index: number } }[]).map((i) => (i.kind === 'npage' ? `${i.chapterId}:${i.page!.index}` : i.kind === 'page' ? `p${i.page!.index}` : i.kind));
     expect(strip()).toEqual([...[0, 1, 2, 3, 4].map((i) => `${c1!.id}:${i}`), 'prev', 'p0', 'p1', 'p2', 'p3', 'p4', 'next', ...[0, 1, 2, 3, 4].map((i) => `${c3!.id}:${i}`)]);
     // They arrived above without moving what's on screen.
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);
@@ -335,7 +350,7 @@ describe('@req RDR-14 transition page', () => {
     h.settings.set('reader.defaultMode', 'webtoon');
     h.settings.set('reader.preloadCount', 2);
     await openReader(h, ids[0]!, c1!.id);
-    const data = screen.getByTestId('reader-pager').props.data as { kind: string }[];
+    const data = listData() as { kind: string }[];
     expect(data.map((i) => i.kind)).toEqual(['prev', 'page', 'page', 'page', 'page', 'page', 'next', 'edge']);
     await stripScroll(data[7]!, 7);
     expect(screen.getByTestId('page-image-1').props.source.uri).toBe(`https://fake.test${c2!.url}/0.png`);

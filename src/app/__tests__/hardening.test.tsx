@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { FlatList, StyleSheet, type Insets, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, type Insets, type StyleProp, type ViewStyle } from 'react-native';
 
 import { initDatabase } from '../../data/db/openDatabase';
 import { openNodeDriver } from '../../data/db/testing/nodeDriver';
@@ -219,10 +219,11 @@ describe('@req RDR-03 overlay hides when a page turn starts', () => {
 
 describe('@req RDR-04 webtoon next scrolls 75 % of the viewport', () => {
   it('scrolls by 450 px in a 600 px viewport', async () => {
-    const spy = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    // The webtoon list (FlashList) scrolls its scroll view.
+    const spy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
     await reader('webtoon');
     await tapAt('webtoon-zoom', 290, 300);
-    expect(spy).toHaveBeenLastCalledWith({ offset: 450, animated: true });
+    expect(spy).toHaveBeenLastCalledWith({ x: 0, y: 450, animated: true });
   });
 });
 

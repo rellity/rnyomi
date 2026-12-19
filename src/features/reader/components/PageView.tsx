@@ -82,11 +82,13 @@ export function PageView({
   const key = page.kind === 'local' ? page.key : `${page.info.imageUrl ?? page.info.pageUrl}#${page.index}`;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Loaded>({ key, status: 'loading' });
-  const [ratio, setRatio] = useState<number | null>(null);
+  // Tagged with the page: a recycled view (webtoon list) shows another page, which starts unsized.
+  const [ratioOf, setRatioOf] = useState<{ key: string; ratio: number } | null>(null);
   const [natural, setNatural] = useState<{ key: string; w: number; h: number } | null>(null);
   const [crop, setCrop] = useState<{ key: string; crop: Crop } | null>(null);
   const [slices, setSlices] = useState<{ key: string; list: { uri: string; width: number; height: number }[] } | null>(null);
   const current: Loaded = state.key === key ? state : { key, status: 'loading' };
+  const ratio = ratioOf?.key === key ? ratioOf.ratio : null;
   const size = natural?.key === key ? natural : knownSize ? { key, ...knownSize } : null;
   const pageCrop = cropBorders && crop?.key === key ? crop.crop : NO_CROP;
   const pageSlices = slices?.key === key ? slices.list : null;
@@ -181,7 +183,7 @@ export function PageView({
     setShown(key);
     const s = e.nativeEvent.source;
     if (s.width && s.height) {
-      setRatio(s.height / s.width);
+      setRatioOf({ key, ratio: s.height / s.width });
       if (!size || size.w !== s.width || size.h !== s.height) setNatural({ key, w: s.width, h: s.height });
     }
   };
