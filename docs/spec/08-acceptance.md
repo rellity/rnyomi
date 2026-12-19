@@ -100,12 +100,6 @@ Each row: **ID — criterion (Given / When / Then, condensed) — levels.**
 | LIB-12 | Only chapters found after joining the library, newest first, by day; tap opens the reader, long press toggles read, download queues; refresh adds new chapters; empty state | C |
 | LIB-13 | Migration carries read state, bookmarks, progress, history, reading time and settings by number; copy keeps the original; switches off leave state behind; a failed fetch changes nothing; the screen searches other sources, migrates and opens the new series | U, C |
 | LIB-14 | Create, rename, reorder and delete with unique names; library filtered by category with Default for none; counts; tabs; per-category sort leaves library.sort; picker sets categories for selected series and on add; migration keeps categories | U, C |
-| TRN-01 | Turning translation on per series requests the page and the next pages; the chip shows progress, errors with Retry, and a missing key | C |
-| TRN-02 | Requests batch pages with series, glossary, summary and recent dialogue; replies are read into regions; the glossary merges and the summary updates | U |
-| TRN-03 | Claude's resized size follows the documented rule; boxes are scaled back and clamped; JPEG/PNG/GIF/WebP sizes are read from headers | U |
-| TRN-04 | Text fits its box; the overlay sits where the image is drawn for each fit mode | U, C |
-| TRN-05 | Claude and OpenAI-compatible requests have the documented shape; HTTP errors map to reasons; keys go to the secure store and are checked | U, C |
-| TRN-06 | Translations are stored per page and language and reused; failures wait for Retry; a rejected key stops the queue | U |
 
 ## Browse
 | ID | Criterion | Levels |

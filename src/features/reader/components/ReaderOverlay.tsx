@@ -118,8 +118,6 @@ export function ReaderOverlay({
   onWebView,
   onShare,
   onSettings,
-  translating,
-  onTranslate,
   onSeek,
   onPrevChapter,
   onNextChapter,
@@ -139,9 +137,6 @@ export function ReaderOverlay({
   onWebView?: () => void;
   onShare?: () => void;
   onSettings: () => void;
-  /** TRN-01: whether this series is translated; the button toggles it. */
-  translating?: boolean;
-  onTranslate?: () => void;
   onSeek: (i: number) => void;
   onPrevChapter: () => void;
   onNextChapter: () => void;
@@ -166,14 +161,6 @@ export function ReaderOverlay({
         <IconButton testID="reader-bookmark" icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={bookmarked ? t('reader.unbookmark') : t('reader.bookmark')} onPress={onBookmark} />
         {onWebView ? <IconButton icon="web" label={t('reader.webview')} onPress={onWebView} /> : null}
         {onShare ? <IconButton testID="reader-share" icon="share-variant" label={t('reader.share')} onPress={onShare} /> : null}
-        {onTranslate ? (
-          <IconButton
-            testID="reader-translate"
-            icon={translating ? 'translate-off' : 'translate'}
-            label={translating ? t('translate.reader.off') : t('translate.reader.on')}
-            onPress={onTranslate}
-          />
-        ) : null}
         <IconButton testID="reader-settings" icon="cog-outline" label={t('reader.settings')} onPress={onSettings} />
       </View>
       <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: insets.bottom, backgroundColor: BAR }}>

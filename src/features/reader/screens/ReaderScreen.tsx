@@ -16,7 +16,6 @@ import {
 } from '../../../domain/reader/display';
 import { tapAction, tapGrid, type TapAction } from '../../../domain/reader/layout';
 import type { ReaderPage } from '../../../domain/reader/pages';
-import type { PageState, TranslateJob } from '../../../domain/translate/TranslationService';
 import { isWebtoon } from '../../../domain/reader/rules';
 import { Button, EmptyState, Text } from '../../../ui/components';
 import { spacing } from '../../../ui/theme/tokens';
@@ -29,7 +28,6 @@ import { ReaderOverlay, type PageLoadState } from '../components/ReaderOverlay';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
 import { TransitionView } from '../components/TransitionView';
 import { ZoomableView, type EdgeDir } from '../components/ZoomableView';
-import { TranslationContext, type ReaderTranslation } from '../components/TranslationLayer';
 import { createReaderController } from '../controller';
 
 type Item =
@@ -40,7 +38,6 @@ type Item =
   | { kind: 'page'; page: ReaderPage; half?: Half; /** RDR-21 stitched group end. */ last?: number };
 type Viewable = { index?: number | null; item: Item };
 
-const NO_TRANSLATION: PageState = { status: 'none' };
 const BACKGROUNDS = { black: '#000', gray: '#808080', white: '#fff', auto: '#000' } as const;
 const ZONE_COLORS: Record<TapAction, string> = { prev: 'rgba(52,152,219,0.45)', next: 'rgba(46,204,113,0.45)', menu: 'rgba(0,0,0,0)' };
 
@@ -96,53 +93,6 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
   }, [st.generation]);
 
   const { mangaId, chapterId } = route.params ?? {};
-
-  // TRN: AI translation, on per series.
-  const translation = services.translation;
-  const trService = translation?.feature.service;
-  const [trOn, setTrOn] = useState(() => (translation && mangaId !== undefined ? translation.feature.enabled(mangaId) : false));
-  const trJob = useMemo<TranslateJob | null>(() => {
-    if (!translation || !st.series || !st.chapter || st.load.status !== 'ready') return null;
-    const pages = st.pages;
-    return {
-      series: { id: st.series.id, title: st.series.title, description: st.series.description ?? null },
-      chapter: { id: st.chapter.id, name: st.chapter.name },
-      pageCount: pages.length,
-      pageBytes: async (index) => {
-        const p = pages[index];
-        return p ? translation.readPageBytes(await rc.image(p)) : null;
-      },
-    };
-  }, [translation, st.series, st.chapter, st.load.status, st.pages, rc]);
-  useEffect(() => {
-    if (trOn && trJob && trService) trService.request(trJob, Math.max(0, Math.min(st.page, trJob.pageCount - 1)));
-  }, [trOn, trJob, trService, st.page]);
-  useEffect(() => () => trService?.cancel(), [trService]);
-  const trCtx = useMemo<ReaderTranslation | null>(
-    () =>
-      trService && st.chapter
-        ? { chapterId: st.chapter.id, visible: trOn, state: (c, i) => trService.state(c, i), subscribe: trService.subscribe }
-        : null,
-    [trService, st.chapter, trOn],
-  );
-  const trSubscribe = useCallback((l: () => void) => (trService ? trService.subscribe(l) : () => undefined), [trService]);
-  const trPage = useSyncExternalStore(trSubscribe, () =>
-    trService && st.chapter && trOn ? trService.state(st.chapter.id, Math.max(0, st.page)) : NO_TRANSLATION,
-  );
-  const trProblem = useSyncExternalStore(trSubscribe, () => (trOn ? (trService?.problem() ?? null) : null));
-  const toggleTranslate = () => {
-    if (!translation || mangaId === undefined) return;
-    const on = !trOn;
-    if (on && !translation.feature.hasKey(services.settings.get('translate.provider'))) {
-      Alert.alert(t('translate.reader.noKeyTitle'), t('translate.error.no_key'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('translate.reader.openSettings'), onPress: () => navigation.navigate('SettingsSection', { section: 'translate' }) },
-      ]);
-      return;
-    }
-    translation.feature.setEnabled(mangaId, on);
-    setTrOn(on);
-  };
   useEffect(() => {
     if (mangaId !== undefined && chapterId !== undefined) void rc.open(mangaId, chapterId);
     return () => rc.close(); // RDR-11: progress is written when leaving
@@ -486,12 +436,10 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     const pages = dir === 1 ? st.nextPages : st.prevPages;
     const page = pages ? (dir === 1 ? pages[0] : pages[pages.length - 1]) : undefined;
     if (!target || !page) return <ChapterLoading testID={`edge-loading-${dir}`} label={t('reader.loading')} />;
-    // Translations are per chapter: the neighbour's page shows without them.
     return (
-      <TranslationContext.Provider value={null}>
-        <PageView
-          page={page}
-          load={(p) => rc.image(p, target.id)}
+      <PageView
+        page={page}
+        load={(p) => rc.image(p, target.id)}
         progress={rc.progress}
         width={pageW}
         height={size!.height}
@@ -499,9 +447,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
         scaleType={scaleType}
         sourceName={sourceName}
         pageNumber={page.index + 1}
-          testIDPrefix={`edge${dir}`}
-        />
-      </TranslationContext.Provider>
+        testIDPrefix={`edge${dir}`}
+      />
     );
   };
 
@@ -616,33 +563,8 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
     >
       <StatusBar hidden={fullscreen && !overlay} />
       <View testID="reader-content" style={{ flex: 1, ...(filters.length ? { filter: filters } : {}) }}>
-        <TranslationContext.Provider value={trCtx}>{body()}</TranslationContext.Provider>
+        {body()}
       </View>
-      {trOn && (trProblem || trPage.status === 'working' || trPage.status === 'error') ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: (fullscreen ? insets.top : 0) + spacing.sm + (overlay ? 64 : 0), left: 0, right: 0, alignItems: 'center' }}>
-          <View testID="translate-status" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 16, paddingHorizontal: spacing.md, paddingVertical: 6 }}>
-            {trPage.status === 'working' && !trProblem ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text variant="caption" style={{ color: '#fff' }}>
-              {trProblem
-                ? t(`translate.error.${trProblem.reason}`)
-                : trPage.status === 'working'
-                  ? t('translate.reader.working')
-                  : trPage.status === 'error'
-                    ? t(`translate.error.${trPage.error.reason}`)
-                    : ''}
-            </Text>
-            {trProblem ? (
-              <Text testID="translate-open-settings" variant="caption" style={{ color: '#B4A8FF' }} onPress={() => navigation.navigate('SettingsSection', { section: 'translate' })}>
-                {t('translate.reader.openSettings')}
-              </Text>
-            ) : trPage.status === 'error' && trJob ? (
-              <Text testID="translate-retry" variant="caption" style={{ color: '#B4A8FF' }} onPress={() => trService?.retry(trJob, Math.max(0, st.page))}>
-                {t('common.retry')}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
       {tint ? (
         <View testID="reader-color-filter" pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: tint.color, ...(tint.blend ? { mixBlendMode: tint.blend as 'multiply' } : {}) }} />
       ) : null}
@@ -691,7 +613,6 @@ export function ReaderScreen({ route, navigation }: RootScreenProps<'Reader'>) {
           onBookmark={() => rc.setBookmark(!st.chapter!.bookmark)}
           {...(tools && st.page >= 0 && st.page < total ? { onShare: () => void share() } : {})}
           onSettings={() => setSheet(true)}
-          {...(translation ? { translating: trOn, onTranslate: toggleTranslate } : {})}
           onSeek={(i) => {
             seekingUntil.current = Date.now() + 800;
             goTo(positionOfPage(pageOfShown(i)), false);

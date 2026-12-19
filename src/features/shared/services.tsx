@@ -9,11 +9,10 @@ import type { SeriesService } from '../../domain/library/SeriesService';
 import type { LibraryRepository } from '../../domain/library/types';
 import type { ProgressTracker } from '../../domain/reader/ProgressTracker';
 import type { ReaderDevice } from '../../domain/reader/device';
-import type { ChapterLoader, PageImage, PageTools } from '../../domain/reader/pages';
+import type { ChapterLoader, PageTools } from '../../domain/reader/pages';
 import type { PluginService } from '../../domain/plugins/types';
 import type { AppLock, Authenticator } from '../../domain/security/appLock';
 import type { ChallengeHostPort } from '../../domain/sources/challenge';
-import type { TranslationFeature } from '../../domain/translate/feature';
 import type { SourceGateway } from '../../domain/sources/SourceGateway';
 import type { AppUpdater, Updates } from '../../domain/updates/updates';
 import type { SettingKey, SettingValue } from '../../domain/settings/registry';
@@ -50,8 +49,6 @@ export interface Services {
   /** SET-07: app lock state and the device's screen lock; absent in some tests. */
   appLock?: AppLock;
   auth?: Authenticator;
-  /** TRN: AI page translation, and reading a page image's bytes for it; absent in some tests. */
-  translation?: { feature: TranslationFeature; readPageBytes(img: PageImage, signal?: AbortSignal): Promise<Uint8Array | null> };
   /** Hidden WebView jobs that clear plugin anti-bot challenges (PLG-21); absent in some tests. */
   challenges?: ChallengeHostPort;
   /** App update check against GitHub releases (SET-05); absent in some tests. */

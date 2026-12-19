@@ -12,7 +12,6 @@ const ICONS: Record<SettingSection, IconName> = {
   reader: 'book-open-page-variant-outline',
   downloads: 'download-outline',
   local: 'folder-outline',
-  translate: 'translate',
   advanced: 'code-braces',
 };
 

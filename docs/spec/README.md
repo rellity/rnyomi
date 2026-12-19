@@ -31,7 +31,6 @@
 - [history.md](05-features/history.md): recently read
 - [local-source.md](05-features/local-source.md): reading files already on the device
 - [settings.md](05-features/settings.md): every user-visible preference in v1
-- [translate.md](05-features/translate.md): AI translation of pages (TRN), with Claude or an OpenAI-compatible provider
 
 ## Conventions
 

@@ -8,8 +8,6 @@
 
 import { autoRefreshIntervals } from '../library/scheduledRefresh';
 import { lockDelays } from '../security/appLock';
-import { targetLanguages } from '../translate/prompt';
-import { claudeModels, providerIds } from '../translate/providers';
 
 export type SettingSection =
   | 'general'
@@ -19,7 +17,6 @@ export type SettingSection =
   | 'reader'
   | 'downloads'
   | 'local'
-  | 'translate'
   | 'advanced';
 
 export const settingSections: readonly SettingSection[] = [
@@ -30,7 +27,6 @@ export const settingSections: readonly SettingSection[] = [
   'reader',
   'downloads',
   'local',
-  'translate',
   'advanced',
 ];
 
@@ -217,15 +213,6 @@ export const settingsRegistry = {
   'library.autoRefresh': oneOf('library', autoRefreshIntervals, 'off'),
   'library.autoRefresh.wifiOnly': bool('library', true),
   'library.autoRefresh.charging': bool('library', false),
-
-  // TRN: AI page translation. API keys live in the secure store, not here.
-  'translate.provider': oneOf('translate', providerIds, 'anthropic'),
-  'translate.claudeModel': oneOf('translate', claudeModels, 'claude-opus-5-5'),
-  'translate.model': text('translate', ''),
-  'translate.baseUrl': text('translate', ''),
-  'translate.target': oneOf('translate', targetLanguages, 'en'),
-  'translate.sfx': bool('translate', false),
-  'translate.spentUsd': { ...json('translate', 0, (v): v is number => typeof v === 'number' && Number.isFinite(v)), hidden: true },
 
   // Browse & sources. 'system' stands for the device language.
   'browse.languages': json('browse', ['system', 'multi'], isStringArray),

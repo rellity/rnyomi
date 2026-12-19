@@ -19,8 +19,6 @@ import { shareAsync } from 'expo-sharing';
 import { ExpoReaderDevice } from '../data/native/ExpoReaderDevice';
 import { appVisibility } from '../data/native/appVisibility';
 import { localAuthenticator } from '../data/native/localAuthenticator';
-import { pageImageBytes, translationFeature } from '../data/translate/translationFeature';
-import { TranslationDbStore } from '../data/translate/TranslationDbStore';
 import { NativeRefreshSchedule } from '../data/native/NativeRefreshSchedule';
 import { NativeWorkPort } from '../data/native/NativeWorkPort';
 import { keepScheduleInSync, runScheduledRefresh, type UpdateTexts } from '../domain/library/scheduledRefresh';
@@ -49,7 +47,7 @@ import { LibraryRefresher } from '../domain/library/LibraryRefresher';
 import { LocalSource } from '../domain/local/LocalSource';
 import { DEFAULT_REPO_URL } from '../domain/plugins/defaultRepo';
 import { SeriesService } from '../domain/library/SeriesService';
-import { ChapterLoader, type PageImage } from '../domain/reader/pages';
+import { ChapterLoader } from '../domain/reader/pages';
 import { ProgressTracker } from '../domain/reader/ProgressTracker';
 import { BackgroundWork, type WorkTexts } from '../domain/work/BackgroundWork';
 import type { Services } from '../features/shared/services';
@@ -84,8 +82,7 @@ export function createServices(db: Database): Services {
     userAgent: () => effectiveUserAgent(settings.get('advanced.userAgent')),
     challenges, // PLG-21: solved in the app's hidden WebView while the UI is up
   });
-  const secrets = new ExpoSecretStore();
-  const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en', secrets });
+  const host = new PluginHost({ db, http, bundles, hostVersion: APP_VERSION, locale: () => i18n.language || 'en', secrets: new ExpoSecretStore() });
   const plugins = new PluginManager({
     db,
     host,
@@ -201,11 +198,8 @@ export function createServices(db: Database): Services {
   const updater = new AppUpdater(Platform.OS === 'android' ? expoApkInstaller : null, (url) => void Linking.openURL(url));
   void updater.cleanup(); // APKs from earlier updates
   keepScheduleInSync(settings, refreshSchedule);
-  // TRN: AI page translation (the user's own API key, in the secure store).
-  const translation = translationFeature({ settings, secrets, store: new TranslationDbStore(db) });
-  const readPageBytes = (img: PageImage, signal?: AbortSignal) => pageImageBytes(img, fs, network, signal);
   const appLock = new AppLock(() => settings.get('app.lock'), () => settings.get('app.lockAfter'));
-  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, updater, challenges, appLock, auth: localAuthenticator, translation: { feature: translation, readPageBytes }, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
+  return { settings, plugins, sources, library, series, refresher, downloads, downloadQueue, local, reader, work, updates, updater, challenges, appLock, auth: localAuthenticator, device: new ExpoReaderDevice(), logs: logService(), folders: { pick: pickSafFolder, label: (p: string) => (p.startsWith('saf:') ? safLabel(p) : p) } };
 }
 
 /**
